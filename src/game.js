@@ -1215,7 +1215,19 @@ function updateHUD(){
   if(target.textContent!==score.target)target.textContent=score.target;
   target.hidden=!score.target;
   if(clock.textContent!==score.clock)clock.textContent=score.clock;
-  const abilityButton=el('hudAbilityButton');if(abilityButton){abilityButton.disabled=spectating||paused||!p.alive||(p.abilityTime<=0&&p.hp<=1);abilityButton.textContent='特殊技能 ['+displayCode(bindings.ability)+'] '+(p.abilityTime>0?'已啟用 · 關閉':p.hp<=1?'能量不足':'啟用');abilityButton.setAttribute('aria-pressed',String(p.abilityTime>0));}
+  const abilityActive=p.alive&&p.abilityTime>0,abilityDepleted=!abilityActive&&p.hp<=1;
+  const abilityDisabled=spectating||paused||!p.alive||abilityDepleted;
+  const abilityKey=displayCode(bindings.ability);
+  for(const [id,label] of [
+    ['hudAbilityButton','特殊技能 ['+abilityKey+'] '+(abilityActive?'已啟用 · 關閉':abilityDepleted?'能量不足':'啟用')],
+    ['touchAbilityButton',abilityActive?'關技能':abilityDepleted?'能量不足':'開技能']
+  ]){
+    const button=el(id);
+    if(!button)continue;
+    if(button.disabled!==abilityDisabled)button.disabled=abilityDisabled;
+    if(button.textContent!==label)button.textContent=label;
+    if(button.getAttribute('aria-pressed')!==String(abilityActive))button.setAttribute('aria-pressed',String(abilityActive));
+  }
   if(!p.alive)el('statusText').textContent='重生倒數 '+Math.ceil(p.respawn)+' 秒';
   else if(p.abilityTime>0)el('statusText').textContent='特殊技能啟用中 · 消耗能量';
   else if(performance.now()<lastHitUntil)el('statusText').textContent=lastHitText;
@@ -1818,9 +1830,14 @@ el('hostServerButton').addEventListener('click',async()=>{
   onlineStatus('LAN 伺服器已啟動！\n將下列網址告訴同一網路的朋友：\n'+details.urls.join('\n'));
  }catch(e){onlineStatus('無法啟動：'+e.message);}
 });
-el('hudAbilityButton')?.addEventListener('click',()=>{if(match&&!paused&&!resultShown&&!spectating)abilityQueue=true;});
+for(const id of ['hudAbilityButton','touchAbilityButton'])el(id)?.addEventListener('click',event=>{
+ if(match&&!paused&&!resultShown&&!spectating&&!event.currentTarget.disabled)abilityQueue=true;
+});
 window.addEventListener('keydown',e=>{
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+  // Focused skill toggles keep native Space/Enter activation rather than firing.
+  if(['Space','Enter','NumpadEnter'].includes(e.code)&&e.target instanceof HTMLElement&&
+    e.target.matches('#hudAbilityButton,#touchAbilityButton'))return;
   const pauseKey=e.code===bindings.pause||e.code===bindings.menu||e.code==='Escape';
   // Paused buttons retain native keyboard activation and focus movement even
   // if one of these keys is mapped to an action during combat.
@@ -1852,6 +1869,7 @@ window.addEventListener('keyup',e=>{keyboard.delete(e.code);if(fireKey(e.code))f
 /* Touch buttons update the same keyboard and fire state as desktop inputs. */
 for(const button of document.querySelectorAll('[data-touch]')){
  const action=button.dataset.touch;
+ if(action==='ability')continue; // A native button click serves taps and keyboard independently.
  const release=()=>{
   button.classList.remove('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.delete(bindings[action]);
@@ -1863,7 +1881,6 @@ for(const button of document.querySelectorAll('[data-touch]')){
   button.classList.add('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.add(bindings[action]);
   if(action==='fire'&&!paused){fireHeld=true;fireQueued=true;}
-  if(action==='ability')abilityQueue=true;
   if(action==='camera')cycleCamera();
   if(action==='nextItem'){
    const slots=match.tanks[0]?.itemSlots??DEFAULT_ITEM_SLOTS;

@@ -160,8 +160,13 @@ async function main(){
     await wait(()=>window.xtankDiagnostics().events.some(e=>e.type==='ability'&&e.id==='player'));
     await wait(()=>{const t=window.xtankDiagnostics().match.tanks[0];return t.hp<t.maxHp&&t.abilityTime>0;});
     const p=await page.evaluate(()=>window.xtankDiagnostics().match.tanks[0]);
-    if(p.abilityTime<=0||p.abilityCooldown<=0||p.hp>=p.maxHp)throw Error('Ability state not applied');
+    if(p.abilityTime<=0||p.abilityCooldown!==0||p.hp>=p.maxHp)throw Error('Ability should drain energy with no cooldown');
+    await wait(()=>document.getElementById('hudAbilityButton').getAttribute('aria-pressed')==='true');
     await evidence('ability-'+tank+'-'+ability);
+    await page.keyboard.press('e');
+    await wait(()=>window.xtankDiagnostics().match.tanks[0].abilityTime===0);
+    await page.keyboard.press('e');
+    await wait(()=>window.xtankDiagnostics().match.tanks[0].abilityTime>0);
    });
   }
   await check('actual-browser-player-kills-active-npc',async()=>{

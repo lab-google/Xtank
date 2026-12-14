@@ -211,7 +211,7 @@
 .xtank-account-layer[data-screen="login"] .xtank-welcome p:not(.xtank-welcome-title){font-size:15px;line-height:1.5;color:#d4dbe0;margin:0}
 .xtank-account-layer[data-screen="login"] .xtank-welcome small{font-size:13px;color:#d0d5da}
 .xtank-account-layer[data-screen="login"] .xtank-welcome #xtankGuestContinue:not([hidden]){background:#edc357!important;color:#16191c!important;border-color:#edc357!important;min-height:48px;font-size:17px}
-#hud #hudAbilityButton[aria-pressed="true"]{background:#206b48!important;border-color:#a0edbe!important;color:#fff!important;box-shadow:inset 0 0 0 1px #a0edbe}
+#hud #hudAbilityButton[aria-pressed="true"],#touchAbilityButton[aria-pressed="true"]{background:#206b48!important;border-color:#a0edbe!important;color:#fff!important;box-shadow:inset 0 0 0 1px #a0edbe}
 #hud #hudAbilityButton{min-height:32px;font-size:13px}
 #hud .classic-hud-meter-title{font-size:12px}
 @media(min-width:1001px){#startMenu .lobby-body{grid-template-columns:180px minmax(0,1fr) 228px}}
