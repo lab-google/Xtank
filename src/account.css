@@ -88,3 +88,5 @@
 .classic-shop-screen .shop-cart-row strong{color:#fff;overflow-wrap:anywhere}
 .classic-shop-screen .shop-cart-total{color:#ffe080;font-size:16px}
 .classic-shop-screen .shop-cart button:disabled{opacity:.45;cursor:not-allowed}
+/* While the account dialog is open, keep the floating fullscreen control out of its hit targets. */
+body:has(#xtankAccountOverlay:not([hidden])) #fullscreenGlobal{visibility:hidden}
