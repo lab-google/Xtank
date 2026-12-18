@@ -126,6 +126,32 @@
 .xtank-guest-items input{width:auto!important;margin:0!important}
 @media(max-width:610px){.hub-nav{grid-template-columns:repeat(2,1fr)}.xtank-guest-items{grid-template-columns:1fr}}
 
+/* The fixed fullscreen control is outside the battle header. Reserve its
+   real width (including the longer Exit label) on touch layouts so map,
+   mode and camera text have their own space, including on notched screens. */
+@media (pointer:coarse){
+ body:has(#hud:not([hidden])){
+  --battle-fullscreen-width:104px;
+  --battle-fullscreen-edge:max(10px,env(safe-area-inset-right));
+ }
+ body:has(#hud:not([hidden])) #fullscreenGlobal{
+  inline-size:var(--battle-fullscreen-width);
+  white-space:nowrap;
+ }
+ #app:has(#hud:not([hidden])) #topbar{
+  padding-inline-end:calc(var(--battle-fullscreen-edge) + var(--battle-fullscreen-width) + 8px);
+ }
+ #app:has(#hud:not([hidden])) #matchInfo{
+  flex:1 1 auto;
+  min-inline-size:0;
+  max-inline-size:none;
+  white-space:normal;
+  overflow:visible;
+  text-overflow:clip;
+  text-align:center;
+ }
+}
+
 /* Portrait first-person HUD: show selected equipment, not 7 rows of cards
    obscuring the world while the touch controller repeats the same items. */
 @media (pointer:coarse) and (max-width:700px){
