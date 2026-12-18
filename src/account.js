@@ -1,3 +1,4 @@
+import {localPreferencesStorage} from './browser-storage.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
 import './account.css';
 import {mountGaragePreview} from './garage-preview.js';
@@ -431,7 +432,7 @@ function recoveryView(){
  });
 }
 function guestPanel(){
- const gear=readPracticeGear(window.localStorage);
+ const gear=readPracticeGear(localPreferencesStorage());
  const nav='<nav class="xtank-account-nav"><button data-guest-tab="garage">機庫選車</button><button data-guest-tab="inventory">練習裝備</button><button data-guest-tab="shop">軍火商城</button><button data-guest-tab="home">正式登入</button></nav>';
  if(tab==='garage'){
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>選擇後會套用下一場單機對戰。可拖曳旋轉預覽；正式升級需登入。</p><div id="xtankGaragePreview" class="xtank-garage-preview" role="group" aria-label="坦克 3D 模型預覽"></div><div class="xtank-card-grid">'+
@@ -458,7 +459,7 @@ function guestPanel(){
    GUEST_ITEMS.map(([id,name])=>'<option value="'+id+'" '+(gear.slots[i]===id?'selected':'')+'>'+name+'</option>').join('')+
    '</select></label>').join('')+
   '</div><button type="submit">儲存練習配裝</button></form><p>正式裝備上限也是 7 格；這裡只影響本機練習。</p></section>';
-  $('#xtankGuestGearForm').addEventListener('submit',event=>{event.preventDefault();const f=event.currentTarget;const slots=Array.from({length:7},(_,i)=>f.elements['slot_'+(i+1)].value);const equipped=slots.filter(Boolean);if(new Set(equipped).size!==equipped.length){msg('每種道具只能裝備一格');return;}const saved=savePracticeGear(window.localStorage,{weapon:f.elements.weapon.value,slots});msg('已儲存 '+GUEST_WEAPONS.find(([id])=>id===saved.weapon)[1]+'；下場對戰生效')});
+  $('#xtankGuestGearForm').addEventListener('submit',event=>{event.preventDefault();const f=event.currentTarget;const slots=Array.from({length:7},(_,i)=>f.elements['slot_'+(i+1)].value);const equipped=slots.filter(Boolean);if(new Set(equipped).size!==equipped.length){msg('每種道具只能裝備一格');return;}let saved;try{saved=savePracticeGear(localPreferencesStorage(),{weapon:f.elements.weapon.value,slots});}catch{msg('無法儲存練習配裝：請允許網站儲存後再試。草稿仍保留。');return;}msg('已儲存 '+GUEST_WEAPONS.find(([id])=>id===saved.weapon)[1]+'；下場對戰生效')});
  }else{
   content.innerHTML=nav+'<section id="xtankGuestShop" class="xtank-account-panel"><h2>軍火商城</h2><p>可先查看單機可試用的武器與道具。正式價格、購買金幣扣款與背包入庫需要登入，由伺服器完成，不提供假購買。</p><div class="xtank-card-grid">'+
   [...GUEST_WEAPONS.map(([id,name])=>[id,name,'武器']),...GUEST_ITEMS.map(([id,name])=>[id,name,'道具'])].map(([id,name,category])=>'<article><div class="xtank-guest-stock-heading">'+equipmentIcon(id)+'<h3>'+escaped(name)+'</h3></div><p>'+category+' · '+escaped(id)+'</p><p>正式售價：登入後查看</p></article>').join('')+

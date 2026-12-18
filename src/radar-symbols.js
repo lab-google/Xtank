@@ -13,14 +13,19 @@ export function radarContact(own,t,mode){
   return 'opponent';
 }
 
-export function drawRadarSymbol(ctx,kind,x,y,color){
+export function drawRadarSymbol(ctx,kind,x,y,color,yaw=0){
   ctx.beginPath();
   const poly=points=>{
     ctx.moveTo(x+points[0][0],y+points[0][1]);
     for(let i=1;i<points.length;i++)ctx.lineTo(x+points[i][0],y+points[i][1]);
     ctx.closePath();
   };
-  if(kind==='self')poly([[0,-5],[4,3],[-4,3]]);
+  if(kind==='self'){
+    // North is -z (up on this canvas); hull forward is (-sin(yaw), -cos(yaw)).
+    const heading=Number.isFinite(yaw)?yaw:0;
+    const s=Math.sin(heading),c=Math.cos(heading);
+    poly([[-5*s,-5*c],[3*s+4*c,3*c-4*s],[3*s-4*c,3*c+4*s]]);
+  }
   if(kind==='ally')ctx.arc(x,y,3,0,Math.PI*2);
   if(kind==='opponent')poly([[0,-4],[3.8,0],[0,4],[-3.8,0]]);
   if(kind==='flag')poly([[-3,-4],[4,-4],[1,0],[-1,0],[-1,4],[-3,4]]);

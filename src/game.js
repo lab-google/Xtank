@@ -1,3 +1,4 @@
+import {localPreferencesStorage} from './browser-storage.js';
 import {createChessBoardVisual} from './chess-board-visual.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
 import {battleAudio} from './audio.js';
@@ -473,7 +474,7 @@ let officialWeaponAllowlist=null;
 let officialRound=false,roundSettlementSaved=false;
 const keyboard = new Set();
 let bindings;
-try{bindings=loadBindings(window.localStorage)}catch{bindings={...DEFAULT_BINDINGS}}
+try{bindings=loadBindings(localPreferencesStorage())}catch{bindings={...DEFAULT_BINDINGS}}
 let waitingForBinding=null;
 let pendingCloudBindings=Promise.resolve();
 function persistBindings(){
@@ -532,6 +533,7 @@ window.addEventListener('wheel',event=>{
 renderBindings();
 let mouseFireHeld=false,fireHeld=false, fireQueued=false, itemQueue=0, abilityQueue=false, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
 const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includes(code)&&['Space','ControlLeft'].includes(bindings.fire)&&!Object.entries(bindings).some(([a,k])=>a!=='fire'&&k===code));
+const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
 const useSelectedItem=()=>{if(match&&!paused&&!resultShown&&selectedItem<=7)itemQueue=selectedItem;};
 const raycaster=new THREE.Raycaster(), ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.2), cursor=new THREE.Vector3();
 const cameraTarget=new THREE.Vector3(WIDTH/2,0,DEPTH/2);
@@ -792,7 +794,7 @@ function start(){
     activeTeamColors=normalizeTeamColors(config.teamColors);
     match.tanks.forEach((t,i)=>{t.name=i===0?(window.xtankAccount?.getNickname?.()||el('playerName').value||'玩家'):'電腦 AI '+i;});
     buildLevel(match.mapId,match.obstacles);
-    const practice=readPracticeGear(window.localStorage);
+    const practice=readPracticeGear(localPreferencesStorage());
      officialWeaponAllowlist=vehicle?new Set(vehicle.weapons.filter(k=>allWeaponKeys.includes(k))):null;
      weaponKeys=battleWeaponKeys(officialWeaponAllowlist,practice.weapon);
       if(vehicle&&!officialWeaponAllowlist.size)throw Error('此坦克未配裝武器');
@@ -1279,7 +1281,7 @@ function updateHUD(){
   const touchName=el('touchItemName'),touchState=el('touchItemState');
   if(touchName.textContent!==touchLabel)touchName.textContent=touchLabel;
   if(touchState.textContent!==touchStatus)touchState.textContent=touchStatus;
-  touchItem.disabled=!slots.some(id=>Object.hasOwn(ITEMS,id));
+  touchItem.disabled=!slots.some(id=>touchItemHasStock(p,id));
   const touchAria=activeItem?'切換道具，目前第 '+selectedItem+' 格 '+activeItem.name:'切換道具，目前未選用';
   if(touchItem.getAttribute('aria-label')!==touchAria)touchItem.setAttribute('aria-label',touchAria);
   touchUse.disabled=itemState.disabled;
@@ -1305,7 +1307,7 @@ function drawMap(){
     const symbol=radarContact(own,t,match.mode);
     if(!symbol)continue;
     const color='#'+identityFor(t).color.toString(16).padStart(6,'0');
-    drawRadarSymbol(ctx,symbol,t.x*scale,t.z*scale,color);
+    drawRadarSymbol(ctx,symbol,t.x*scale,t.z*scale,color,t.yaw);
   }
   // Small amber X marks a mine only when the shared visibility rule permits it.
   for(const b of match.projectiles){
@@ -1318,8 +1320,8 @@ function drawMap(){
 }
 let savedLowPower=false;try{savedLowPower=sessionStorage.getItem('xtankLowPower')==='1';}catch{}
 let hudAccumulator=0,slowFrames=0,frameMs=0,qualityReduced=!qaNativeArt&&(softwareGPU||savedLowPower);
-let graphicsQuality=loadGraphicsQuality(window.localStorage);
-let highContrast=loadHighContrast(window.localStorage);
+let graphicsQuality=loadGraphicsQuality(localPreferencesStorage());
+let highContrast=loadHighContrast(localPreferencesStorage());
 function applyGraphicsQuality(){
  if(contextLost)return;
  const quality=GRAPHICS_PRESETS[graphicsQuality];
@@ -1342,7 +1344,7 @@ const graphicsChoice=el('graphicsQuality');
 if(graphicsChoice){
  graphicsChoice.value=graphicsQuality;
  graphicsChoice.addEventListener('change',()=>{
-  graphicsQuality=saveGraphicsQuality(window.localStorage,graphicsChoice.value);
+  graphicsQuality=saveGraphicsQuality(localPreferencesStorage(),graphicsChoice.value);
   qualityReduced=softwareGPU&&!qaNativeArt;slowFrames=0;try{sessionStorage.removeItem('xtankLowPower');}catch{}
   applyGraphicsQuality();
   // A guest's local choice is retained; authenticated players also sync to their account.
@@ -1354,7 +1356,7 @@ const contrastChoice=el('highContrastToggle');
 if(contrastChoice){
  contrastChoice.checked=highContrast;
  contrastChoice.addEventListener('change',()=>{
-  highContrast=saveHighContrast(window.localStorage,contrastChoice.checked);
+  highContrast=saveHighContrast(localPreferencesStorage(),contrastChoice.checked);
   document.body.classList.toggle('xtank-high-contrast',highContrast);
  });
 }
@@ -1375,7 +1377,7 @@ document.addEventListener('xtank-player-preferences',event=>{
    renderBindings();
  }
  if(Object.hasOwn(GRAPHICS_PRESETS,settings.graphics_quality)){
-   graphicsQuality=saveGraphicsQuality(window.localStorage,settings.graphics_quality);
+   graphicsQuality=saveGraphicsQuality(localPreferencesStorage(),settings.graphics_quality);
    if(graphicsChoice)graphicsChoice.value=graphicsQuality;
    applyGraphicsQuality();
  }
@@ -1676,7 +1678,7 @@ function onlineMessage(msg){
   qaEvents.length=0;
   networkSlot=msg.slotId;networkSeq=0;networkAccumulator=0;
    officialWeaponAllowlist=msg.official&&Array.isArray(msg.allowedWeapons)?new Set(msg.allowedWeapons):null;
-    weaponKeys=battleWeaponKeys(officialWeaponAllowlist,readPracticeGear(window.localStorage).weapon);
+    weaponKeys=battleWeaponKeys(officialWeaponAllowlist,readPracticeGear(localPreferencesStorage()).weapon);
   clearModels();
   activeTeamColors=normalizeTeamColors(msg.teamColors);
   match=new Game({mode:msg.mode||el('modeSelect').value,selectedTank:el('tankSelect').value,mapId:msg.mapId||'desk',teamCount:msg.teamCount??2,killTarget:msg.killTarget??30});
@@ -1744,7 +1746,7 @@ async function establishNetwork(action){
   online.open(address,{
     type:action,name:el('playerName').value.trim()||'Player',roomName:el('roomName').value.trim(),ruleClass:el('ruleClass').value,accessToken,
     tank:vehicle?.tank_id||el('tankSelect').value,vehicleId:vehicle?.vehicle_id||null,mode:el('modeSelect').value,mapId:el('mapSelect').value,
-    capacity:Number(el('roomCapacity').value),minutes:Number(el('roomMinutes').value),flagTarget:Number(el('roomFlagTarget').value),killTarget:Number(el('roomKillTarget').value),teamCount:Number(el('roomTeamCount').value),itemSlots:readPracticeGear(window.localStorage).slots.filter(Boolean),roomId:el('roomCode').value.trim().toUpperCase(),password:action==='CREATE'?el('createRoomPassword').value:['JOIN','SPECTATE'].includes(action)?el('roomPassword').value:''
+    capacity:Number(el('roomCapacity').value),minutes:Number(el('roomMinutes').value),flagTarget:Number(el('roomFlagTarget').value),killTarget:Number(el('roomKillTarget').value),teamCount:Number(el('roomTeamCount').value),itemSlots:readPracticeGear(localPreferencesStorage()).slots.filter(Boolean),roomId:el('roomCode').value.trim().toUpperCase(),password:action==='CREATE'?el('createRoomPassword').value:['JOIN','SPECTATE'].includes(action)?el('roomPassword').value:''
   });
  }catch(e){onlineStatus('設定錯誤：'+e.message);online=null;}
 }
@@ -1835,9 +1837,9 @@ for(const id of ['hudAbilityButton','touchAbilityButton'])el(id)?.addEventListen
 });
 window.addEventListener('keydown',e=>{
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
-  // Focused skill toggles keep native Space/Enter activation rather than firing.
+  // Focused battle buttons keep native Space/Enter activation rather than firing.
   if(['Space','Enter','NumpadEnter'].includes(e.code)&&e.target instanceof HTMLElement&&
-    e.target.matches('#hudAbilityButton,#touchAbilityButton'))return;
+    e.target.matches('#hudAbilityButton,#touchAbilityButton,[data-touch="weapon"]'))return;
   const pauseKey=e.code===bindings.pause||e.code===bindings.menu||e.code==='Escape';
   // Paused buttons retain native keyboard activation and focus movement even
   // if one of these keys is mapped to an action during combat.
@@ -1870,6 +1872,18 @@ window.addEventListener('keyup',e=>{keyboard.delete(e.code);if(fireKey(e.code))f
 for(const button of document.querySelectorAll('[data-touch]')){
  const action=button.dataset.touch;
  if(action==='ability')continue; // A native button click serves taps and keyboard independently.
+ if(action==='weapon'){
+  button.addEventListener('click',()=>{
+   if(!match||paused||resultShown)return;
+   for(let i=1;i<=weaponKeys.length;i++){
+    const n=(selectedWeapon+i)%weaponKeys.length;
+    if(!officialWeaponAllowlist||officialWeaponAllowlist.has(weaponKeys[n])){
+     selectedWeapon=n;if(match.tanks[0])match.tanks[0].weapon=weaponKeys[n];break;
+    }
+   }
+  });
+  continue;
+ }
  const release=()=>{
   button.classList.remove('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.delete(bindings[action]);
@@ -1883,21 +1897,13 @@ for(const button of document.querySelectorAll('[data-touch]')){
   if(action==='fire'&&!paused){fireHeld=true;fireQueued=true;}
   if(action==='camera')cycleCamera();
   if(action==='nextItem'){
-   const slots=match.tanks[0]?.itemSlots??DEFAULT_ITEM_SLOTS;
+   const tank=match.tanks[0],slots=tank?.itemSlots??DEFAULT_ITEM_SLOTS;
    for(let i=1;i<=7;i++){
     const index=(selectedItem-1+i)%7;
-    if(Object.hasOwn(ITEMS,slots[index])){selectedItem=index+1;break;}
+    if(touchItemHasStock(tank,slots[index])){selectedItem=index+1;break;}
    }
   }
    if(action==='useItem')useSelectedItem();
-  if(action==='weapon'){
-   for(let i=1;i<=weaponKeys.length;i++){
-    const n=(selectedWeapon+i)%weaponKeys.length;
-    if(!officialWeaponAllowlist||officialWeaponAllowlist.has(weaponKeys[n])){
-     selectedWeapon=n;if(match.tanks[0])match.tanks[0].weapon=weaponKeys[n];break;
-    }
-   }
-  }
   if(action==='pause')setBattlePaused(!paused);
  });
  button.addEventListener('pointerup',release);
@@ -2066,7 +2072,10 @@ async function syncGlobalChat(body=null){
 function connectGlobalChat(){stopGlobalChat();if(!window.xtankAccount?.getActiveVehicle?.())return;globalStatus('連線中');void syncGlobalChat();lobbyChatTimer=setInterval(()=>{if(!document.hidden&&!el('startMenu').hidden)void syncGlobalChat();},3000);}
 el('globalChatConnect').addEventListener('click',connectGlobalChat);
 el('globalChatForm').addEventListener('submit',async e=>{e.preventDefault();const input=el('globalChatInput'),text=input.value.trim();if(text&&await syncGlobalChat(text)&&input.value.trim()===text)input.value='';});
-const onlineBox=el('onlineOptions');const startButton=el('startButton');startButton.parentNode.insertBefore(onlineBox,startButton);
+// Only the old flat launcher needs its room controls before Start. In the
+// current lobby Start belongs to the waiting room, not the room creation form.
+const onlineBox=el('onlineOptions'),startButton=el('startButton');
+if(onlineBox.parentElement===startButton.parentElement)startButton.before(onlineBox);
 function syncTeamChoices(){
  const capacity=Math.max(2,Math.min(8,Number(el('roomCapacity').value)||8));
  const teams=el('roomTeamCount');
@@ -2104,7 +2113,7 @@ for(const button of document.querySelectorAll('[data-mode-choice]')){
 showRoomModeFields();updateModeCards();
 
 document.addEventListener('xtank-vehicle-entered',()=>{online?.close();online=null;networkSlot=null;el('networkLobby').hidden=true;connectGlobalChat();});
-document.addEventListener('xtank-auth-changed',()=>{if(!window.xtankAccount?.getSignedInPlayerId?.()){bindings=loadBindings(window.localStorage);waitingForBinding=null;renderBindings();}if(!window.xtankAccount?.getActiveVehicle?.()){if(match&&!window.xtankAccount?.isQaGuest?.())goHome();else {online?.close();online=null;}stopGlobalChat();}});
+document.addEventListener('xtank-auth-changed',()=>{if(!window.xtankAccount?.getSignedInPlayerId?.()){bindings=loadBindings(localPreferencesStorage());waitingForBinding=null;renderBindings();}if(!window.xtankAccount?.getActiveVehicle?.()){if(match&&!window.xtankAccount?.isQaGuest?.())goHome();else {online?.close();online=null;}stopGlobalChat();}});
 if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname)||new URLSearchParams(location.search).get('qa_guest')!=='1'){
  // Browser users cannot launch a Node/Electron server, but they must be
  // allowed to CONNECT to a LAN or user-configured WSS host. Hiding the

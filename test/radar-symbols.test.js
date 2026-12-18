@@ -25,3 +25,22 @@ test('rendered radar symbols have distinct silhouettes even with the same fill c
   });
   assert.equal(new Set(outlines).size,4);
 });
+
+function symbolPath(kind,yaw){
+  const calls=[];
+  const ctx=Object.fromEntries(['beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,(...args)=>calls.push([method,...args])]));
+  drawRadarSymbol(ctx,kind,20,30,'#aaa',yaw);
+  return calls;
+}
+test('self triangle faces its hull on the north-up map and keeps its shape',()=>{
+  for(const [yaw,dx,dz] of [[0,0,-1],[-Math.PI/2,1,0],[Math.PI,0,1],[Math.PI/2,-1,0],[-Math.PI/4,Math.SQRT1_2,-Math.SQRT1_2]]){
+    const [tip,a,b]=symbolPath('self',yaw).filter(([m])=>m==='moveTo'||m==='lineTo').map(([,x,y])=>[x-20,y-30]);
+    assert.ok(Math.hypot(tip[0]-5*dx,tip[1]-5*dz)<1e-9,`wrong tip at yaw ${yaw}`);
+    assert.ok(Math.abs(Math.hypot(a[0]-b[0],a[1]-b[1])-8)<1e-9);
+    assert.ok(Math.hypot((a[0]+b[0])/2+3*dx,(a[1]+b[1])/2+3*dz)<1e-9);
+  }
+});
+test('legend and missing hull heading retain upright self; other radar symbols never rotate',()=>{
+  for(const yaw of [undefined,NaN,Infinity])assert.deepEqual(symbolPath('self',yaw),symbolPath('self',0));
+  for(const kind of ['ally','opponent','flag'])assert.deepEqual(symbolPath(kind,Math.PI/2),symbolPath(kind,0));
+});
