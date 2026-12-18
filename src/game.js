@@ -10,6 +10,7 @@ import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds}
 import {quickPracticeRules} from './quick-practice.js';
 import {TouchLookTracker} from './touch-look.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
+import {isFreshBattleKey,pilotCanAct,pilotRecoveryHud} from './pilot-recovery.js';
 import {createArenaBackdrop} from './world-environment.js';
 import {createReferenceBackdrop,createSeoulSky} from './reference-arena-art.js';
 import {applyMapFinish} from './map-materials.js';
@@ -487,7 +488,7 @@ function sampleProjectilePaths(now){
 let models=new Map(), bulletModels=new Map(), zoneModels=new Map(), flagGroup=null, match=null;
 let paused=true,resultShown=false,last=performance.now(),accum=0;
 let online=null,networkSlot=null,networkSeq=0,networkAccumulator=0,networkRoomId=null;
-let spectating=false;
+let spectating=false,lastPilotRespawnTick=null;
 let networkReady=false;
 let officialWeaponAllowlist=null;
 let officialRound=false,roundSettlementSaved=false;
@@ -554,7 +555,8 @@ const abilityInput=createToggleLatch();
 let mouseFireHeld=false,fireHeld=false, fireQueued=false, itemQueue=0, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
 const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includes(code)&&['Space','ControlLeft'].includes(bindings.fire)&&!Object.entries(bindings).some(([a,k])=>a!=='fire'&&k===code));
 const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
-const useSelectedItem=()=>{if(match&&!paused&&!resultShown&&selectedItem<=7)itemQueue=selectedItem;};
+const combatInputReady=()=>!paused&&!resultShown&&!contextLost&&pilotCanAct(match,spectating);
+const useSelectedItem=()=>{if(combatInputReady()&&selectedItem<=7)itemQueue=selectedItem;};
 const raycaster=new THREE.Raycaster(), ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.2), cursor=new THREE.Vector3();
 const cameraTarget=new THREE.Vector3(WIDTH/2,0,DEPTH/2);
 const cameraArena=Object.freeze({width:WIDTH,depth:DEPTH});
@@ -833,7 +835,7 @@ function start({quickPractice=false,repeatQuick=null}={}){
   spectating=false;officialRound=false;roundSettlementSaved=false;
   online?.close();online=null;networkSlot=null;
   try {
-    clearModels();
+    clearModels();lastPilotRespawnTick=null;
     const room=document.querySelector('.lobby-local-room:not([hidden])'),local=room?getLocalRoomSettings(room):null;
     if(room&&!local)throw Error('請重新建立本機 AI 房間');
     const config=repeatQuick??local??{mode:el('modeSelect').value,mapId:el('mapSelect').value,capacity:el('roomCapacity').value,
@@ -909,7 +911,7 @@ function goHome(){
   if(authenticatedRoom)authenticatedRoom.hidden=true;
   const createPanel=document.querySelector('.lobby-create');
   if(createPanel)createPanel.hidden=true;
-  paused=true;match=null;clearModels();el('startMenu').hidden=false;el('resultMenu').hidden=true;
+  paused=true;match=null;lastPilotRespawnTick=null;syncPilotRecovery();clearModels();el('startMenu').hidden=false;el('resultMenu').hidden=true;
   el('hud').hidden=true;el('pauseBadge').hidden=true;el('matchInfo').textContent='未開始';
   if(document.pointerLockElement)document.exitPointerLock();
 }
@@ -1067,11 +1069,14 @@ function handleEvents(events){
       // Retaining the old first-person heading can face the blank outside wall.
       // Events already alias the local authoritative slot to "player".
       fpsYaw=yawAfterPlayerRespawn(e,fpsYaw,{cameraMode,spectating,width:WIDTH,depth:DEPTH});
+      if(e.id==='player'&&!spectating)lastPilotRespawnTick=match?.tick??null;
     }
     if(e.type==='hit'&&e.id==='player'){
       el('statusText').textContent='受到攻擊！';
     }
-    if(e.type==='death'&&e.id==='player')el('statusText').textContent='坦克被擊毀 · 等待重生';
+    if(e.type==='death'&&e.id==='player'&&!spectating){
+      clearBattleInput();lastPilotRespawnTick=null;
+    }
     const bornAt=performance.now();
     for(let i=effectStart;i<sparks.length;i++){const s=sparks[i];s.bornAt=bornAt;s.updatedAt=bornAt;s.opacity=s.opacity??s.mesh.material.opacity;}
     if(qaEffectCapture&&['fire','beam','hit','explosion','death'].includes(e.type)){
@@ -1203,8 +1208,9 @@ function aimYaw(){
   return Math.atan2(-(cursor.x-t.x),-(cursor.z-t.z));
 }
 function tick(dt){
-  const dx=paused?0:Number(keyboard.has(bindings.right))-Number(keyboard.has(bindings.left));
-  const dz=paused?0:Number(keyboard.has(bindings.backward))-Number(keyboard.has(bindings.forward));
+  const active=combatInputReady();
+  const dx=active?Number(keyboard.has(bindings.right))-Number(keyboard.has(bindings.left)):0;
+  const dz=active?Number(keyboard.has(bindings.backward))-Number(keyboard.has(bindings.forward)):0;
   const moveX=Math.cos(fpsYaw)*dx+Math.sin(fpsYaw)*dz;
   const moveZ=-Math.sin(fpsYaw)*dx+Math.cos(fpsYaw)*dz;
   if(online){
@@ -1213,12 +1219,13 @@ function tick(dt){
     if(networkAccumulator>=.05){
       networkAccumulator=0;
       const ability=abilityInput.consume();
-      online.send({type:'INPUT',seq:++networkSeq,dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:!paused&&(fireHeld||fireQueued),
-        weapon:weaponKeys[selectedWeapon],item:paused?0:itemQueue,ability:!paused&&ability});
+      online.send({type:'INPUT',seq:++networkSeq,dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(fireHeld||fireQueued),
+        weapon:weaponKeys[selectedWeapon],item:active?itemQueue:0,ability:active&&ability});
       itemQueue=0;fireQueued=false;
     }
   }else{
-    const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:fireHeld||fireQueued,item:itemQueue,ability:abilityInput.consume()});
+    const ability=abilityInput.consume();
+    const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(fireHeld||fireQueued),item:active?itemQueue:0,ability:active&&ability});
     itemQueue=0;fireQueued=false;sampleProjectilePaths(performance.now());handleEvents(events);
     if(match.ended)showResult();
   }
@@ -1244,7 +1251,7 @@ function renderResultTeams(rows,mode,details){
 function showResult(){
   if(!match||resultShown)return;
   el('pauseBadge').hidden=true;
-  resultShown=true;paused=true;clearBattleInput();battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
+  resultShown=true;paused=true;clearBattleInput();syncPilotRecovery();battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
   const info=match.summary();
   const own=match.tanks.find(t=>t.id==='player');
   const teamRows=teamScoreRows(match.mode,match.scores,spectating?null:own?.team,true);
@@ -1270,7 +1277,26 @@ function updateRematchAvailability(){
   if(resultShown&&pending&&!el('resultStats').textContent.includes('獎勵結算中'))
     el('resultStats').textContent+='  /  獎勵結算中，請保留此畫面';
 }
+const lifeTouchButtons=Array.from(document.querySelectorAll('#touchControls [data-touch]'))
+ .filter(button=>!['ability','useItem','nextItem','pause','camera'].includes(button.dataset.touch))
+ .concat(el('touchWeaponPickerOpen'));
+function syncPilotRecovery(){
+ const state=pilotRecoveryHud(resultShown?null:match,spectating,lastPilotRespawnTick);
+ const notice=el('pilotRecoveryHud');
+ notice.hidden=!state;
+ if(state){
+  if(notice.dataset.phase!==state.phase)notice.dataset.phase=state.phase;
+  const [label,detail]=notice.children;
+  if(label.textContent!==state.label)label.textContent=state.label;
+  if(detail.textContent!==state.detail)detail.textContent=state.detail;
+ }else delete notice.dataset.phase;
+ const waiting=state?.phase==='waiting';
+ for(const button of lifeTouchButtons){
+  if(button.disabled!==waiting)button.disabled=waiting;
+ }
+}
 function updateHUD(){
+  syncPilotRecovery();
   const p=match?.tanks[0];
   // Own applied battle state only: standard/LAN practice and spectators never
   // borrow the garage value or a followed opponent's upgrade.
@@ -1324,7 +1350,7 @@ function updateHUD(){
     if(button.textContent!==label)button.textContent=label;
     if(button.getAttribute('aria-pressed')!==String(abilityActive))button.setAttribute('aria-pressed',String(abilityActive));
   }
-  if(!p.alive)el('statusText').textContent='重生倒數 '+Math.ceil(p.respawn)+' 秒';
+  if(!p.alive)el('statusText').textContent=!spectating&&p.id==='player'?'等待重生':'觀戰中';
   else if(p.abilityTime>0)el('statusText').textContent='特殊技能啟用中 · 消耗能量';
   else if(performance.now()<lastHitUntil)el('statusText').textContent=lastHitText;
   else if(p.stunTime>0)el('statusText').textContent='定身中 '+p.stunTime.toFixed(1)+' 秒';
@@ -1375,10 +1401,10 @@ function updateHUD(){
   const touchName=el('touchItemName'),touchState=el('touchItemState');
   if(touchName.textContent!==touchLabel)touchName.textContent=touchLabel;
   if(touchState.textContent!==touchStatus)touchState.textContent=touchStatus;
-  touchItem.disabled=!slots.some(id=>touchItemHasStock(p,id));
+  touchItem.disabled=!p.alive||!slots.some(id=>touchItemHasStock(p,id));
   const touchAria=activeItem?'切換道具，目前第 '+selectedItem+' 格 '+activeItem.name:'切換道具，目前未選用';
   if(touchItem.getAttribute('aria-label')!==touchAria)touchItem.setAttribute('aria-label',touchAria);
-  touchUse.disabled=itemState.disabled;
+  touchUse.disabled=!p.alive||itemState.disabled;
   drawMap();
 }
 function drawMap(){
@@ -1774,7 +1800,7 @@ function onlineMessage(msg){
   el('startNetworkButton').hidden=msg.hostId!==online?.playerId||msg.phase!=='lobby';
   if(msg.phase==='lobby')el('battleChat').hidden=true;
   if(msg.phase==='lobby'&&match&&resultShown){
-    match=null;paused=true;resultShown=false;officialRound=false;roundSettlementSaved=false;
+    match=null;paused=true;resultShown=false;officialRound=false;roundSettlementSaved=false;lastPilotRespawnTick=null;syncPilotRecovery();
     el('resultMenu').hidden=true;el('startMenu').hidden=false;el('hud').hidden=true;
   }
   return;
@@ -1782,7 +1808,7 @@ function onlineMessage(msg){
  if(msg.type==='START'){
   void applyBattleDisplayMode();
   officialRound=msg.official===true;roundSettlementSaved=false;
-  spectating=msg.spectator===true;
+  spectating=msg.spectator===true;lastPilotRespawnTick=null;
   qaEvents.length=0;
   networkSlot=msg.slotId;networkSeq=0;networkAccumulator=0;
    officialWeaponAllowlist=msg.official&&Array.isArray(msg.allowedWeapons)?new Set(msg.allowedWeapons):null;
@@ -1821,6 +1847,7 @@ function onlineMessage(msg){
    if(me&&needsSpawnAim){fpsYaw=headingToward(me.x,me.z,WIDTH/2,DEPTH*.36);needsSpawnAim=false;}
    if(me&&firstPersonKind!==me.kind)refreshFirstPersonModel(me.kind);
   tanks.sort((a,b)=>Number(b.id==='player')-Number(a.id==='player'));
+  if(match.tanks[0]?.id==='player'&&match.tanks[0].alive&&me&&!me.alive)clearBattleInput();
   match.tanks=tanks;
   match.projectiles=msg.projectiles.map(b=>({...b,owner:alias(b.owner)}));
   match.smokes=msg.smokes||[];match.repairFields=msg.repairFields||[];
@@ -1941,7 +1968,7 @@ el('hostServerButton').addEventListener('click',async()=>{
  }catch(e){onlineStatus('無法啟動：'+e.message);}
 });
 for(const id of ['hudAbilityButton','touchAbilityButton'])el(id)?.addEventListener('click',event=>{
- if(match&&!paused&&!resultShown&&!spectating&&!event.currentTarget.disabled)abilityInput.press();
+ if(combatInputReady()&&!event.currentTarget.disabled)abilityInput.press();
 });
 function selectBattleWeapon(index){
  const key=weaponKeys[index],pilot=match?.tanks[0];
@@ -1967,7 +1994,7 @@ function syncTouchWeaponRows(rows,current){
 }
 weaponPickerOpen.addEventListener('click',()=>{
  const pilot=match?.tanks[0];
- if(!pilot||paused||resultShown||spectating||contextLost||touchWeaponPicker.open)return;
+ if(!pilot||!combatInputReady()||touchWeaponPicker.open)return;
  const rows=battleWeaponRows(weaponKeys,pilot.ammo,officialWeaponAllowlist);
  if(!rows.length)return;
  // Drop held touch/keyboard input rather than firing into a menu interaction.
@@ -1988,7 +2015,7 @@ weaponPickerOpen.addEventListener('click',()=>{
 });
 touchWeaponChoices.addEventListener('click',event=>{
  const option=event.target.closest('button[data-weapon-slot]');
- if(!option||option.disabled||!touchWeaponPicker.open||match!==pickerMatch||paused||resultShown||spectating||contextLost)return;
+ if(!option||option.disabled||!touchWeaponPicker.open||match!==pickerMatch||!combatInputReady())return;
  if(selectBattleWeapon(Number(option.dataset.weaponSlot))){
   closeTouchWeaponPicker(true);updateHUD();
  }
@@ -2014,10 +2041,11 @@ window.addEventListener('keydown',e=>{
     Object.keys(bindings).some(action=>(action.startsWith('item')||action==='camera')&&bindings[action]===e.code)))return;
   if(pauseKey&&match&&!resultShown){setBattlePaused(!paused);return;}
   if(!match||paused||resultShown)return;
-  keyboard.add(e.code);
   if(e.code===bindings.camera)cycleCamera();
   if(e.code===bindings.zoomIn)adjustCameraZoom(-1);
   if(e.code===bindings.zoomOut)adjustCameraZoom(1);
+  if(!combatInputReady()||!isFreshBattleKey(e.repeat,keyboard.has(e.code)))return;
+  keyboard.add(e.code);
   for(let index=1;index<=7;index++)if(e.code===bindings['weapon'+index]){
     if(!selectBattleWeapon(index-1))el('statusText').textContent='此武器尚未裝備，請到機庫配裝';
   }
@@ -2034,7 +2062,7 @@ for(const button of document.querySelectorAll('[data-touch]')){
  if(action==='ability')continue; // A native button click serves taps and keyboard independently.
  if(action==='weapon'){
   button.addEventListener('click',()=>{
-   if(!match||paused||resultShown)return;
+   if(!combatInputReady())return;
    for(let i=1;i<=weaponKeys.length;i++){
     const n=(selectedWeapon+i)%weaponKeys.length;
     if(selectBattleWeapon(n))break;
@@ -2048,7 +2076,7 @@ for(const button of document.querySelectorAll('[data-touch]')){
   if(action==='fire')fireHeld=false;
  };
  button.addEventListener('pointerdown',event=>{
-  if(!match||resultShown||(paused&&action!=='pause'))return;
+  if(!match||resultShown||(action==='camera'?paused:action!=='pause'&&!combatInputReady()))return;
   event.preventDefault();button.setPointerCapture?.(event.pointerId);
   button.classList.add('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.add(bindings[action]);
@@ -2108,7 +2136,7 @@ renderer.domElement.addEventListener('click',event=>{
   try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch{}
  }
 });
-renderer.domElement.addEventListener('mousedown',e=>{if(e.button===0&&match&&!paused){mouseFireHeld=true;fireHeld=true;fireQueued=true;}if(e.button===2&&match&&!paused){e.preventDefault();useSelectedItem();}});
+renderer.domElement.addEventListener('mousedown',e=>{if(!combatInputReady())return;if(e.button===0){mouseFireHeld=true;fireHeld=true;fireQueued=true;}if(e.button===2){e.preventDefault();useSelectedItem();}});
 window.addEventListener('mouseup',e=>{if(e.button===0){mouseFireHeld=false;fireHeld=[...keyboard].some(fireKey);}});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 function onWindowUnfocused(){

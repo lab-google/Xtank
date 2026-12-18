@@ -309,3 +309,12 @@
 #flagObjectiveHud[data-phase="enemy"] strong{color:#ffc1af}
 #flagObjectiveHud[data-phase="ally"] strong{color:#b4e5ff}
 #flagObjectiveHud[data-phase="self"] strong,#flagObjectiveHud[data-phase="reset"] strong{color:#ffdd83}
+
+/* Local pilot lifecycle, not an overlay that pauses or traps the controls. */
+#pilotRecoveryHud[hidden]{display:none}
+#pilotRecoveryHud{position:absolute;z-index:4;left:50%;top:41%;transform:translate(-50%,-50%);width:max-content;max-width:calc(100vw - 28px);display:grid;gap:4px;text-align:center;padding:10px 19px;background:#101821f5;border:1px solid #ce705b;border-left:4px solid #f28c74;border-radius:5px;color:#f4f7fb;box-shadow:0 5px 22px #000b;pointer-events:none}
+#pilotRecoveryHud strong{font-size:clamp(16px,2.2vw,22px);color:#ffd2c7;line-height:1.2}
+#pilotRecoveryHud span{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+#pilotRecoveryHud[data-phase="waiting"]:not([hidden])~#aimReticle{visibility:hidden}
+#pilotRecoveryHud[data-phase="returned"]{position:fixed;top:auto;bottom:calc(50% + 27px);transform:translateX(-50%);border-color:#68a68d}
+#pilotRecoveryHud[data-phase="returned"] strong{color:#b4f9d9}
