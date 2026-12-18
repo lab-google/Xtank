@@ -86,6 +86,8 @@ let session=null, dashboard=null, catalog=null, tab='home',busy=false,rankMode='
 // explicitly chooses a practice-only session; that flag never becomes a JWT.
 const localQaGuest=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('qa_guest')==='1';
 let qaGuest=localQaGuest;
+// One page-local draft, independent of the panel DOM and saved practice loadout.
+let guestGearDraft=null;
 let vehicles=[],vehiclePoints=0,activeVehicle=null,focusVehicleId=null,rosterPage=0;
 let rosterDraftKind='X',rosterCreating=false,rosterNicknameDraft=null;
 let recovery=parseRecoveryCallback(window.location.hash);
@@ -128,6 +130,7 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)hide()});
 window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!overlay.hidden){hide();e.stopPropagation()}} ,true);
 let accountEpoch=0,reloadSerial=0,sessionStorageWritable=true;
 function saveSession(v,persist=true){
+ if(v?.access_token)guestGearDraft=null;
  if(!v||session?.user?.id!==v.user?.id){accountEpoch++;activeVehicle=null;vehicles=[];vehiclePoints=0;focusVehicleId=null;rosterPage=0;rosterDraftKind='X';rosterCreating=false;rosterNicknameDraft=null;dashboard=null;catalog=null;}
  session=v;if(persist){try{if(v)localStorage.setItem(storeKey,JSON.stringify(v));else localStorage.removeItem(storeKey);sessionStorageWritable=true;}catch{sessionStorageWritable=false;}}
  document.dispatchEvent(new CustomEvent('xtank-auth-changed'));
@@ -433,7 +436,6 @@ function recoveryView(){
  });
 }
 function guestPanel(){
- const gear=readPracticeGear(localPreferencesStorage());
  const nav='<nav class="xtank-account-nav"><button data-guest-tab="garage">機庫選車</button><button data-guest-tab="inventory">練習裝備</button><button data-guest-tab="shop">軍火商城</button><button data-guest-tab="home">正式登入</button></nav>';
  if(tab==='garage'){
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>預覽不會換車；按「選用」才套用到下一場單機對戰。可拖曳旋轉預覽，正式升級需登入。</p>'+
@@ -479,38 +481,57 @@ function guestPanel(){
    }
   });
  }else if(tab==='inventory'){
+  let saved=readPracticeGear(localPreferencesStorage());
+  let gear=guestGearDraft??saved;
+  const help='選到已裝備的道具會換位；儲存後才套用。';
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>武器／道具練習配裝</h2><p>本機儲存，直接套用下一場練習；不代表正式帳號庫存。</p><form id="xtankGuestGearForm"><label>主要出戰武器<select name="weapon">'+
   GUEST_WEAPONS.map(([id,name])=>'<option value="'+id+'" '+(gear.weapon===id?'selected':'')+'>'+name+'</option>').join('')+
-  '</select></label><h3>七格道具（從 11 種選擇）</h3><p id="xtankGuestGearMove" role="status">選到已裝備的道具會換位；儲存後才套用。</p><div class="xtank-guest-items">'+
+  '</select></label><h3>七格道具（從 11 種選擇）</h3><p id="xtankGuestGearMove" role="status">'+help+'</p><div class="xtank-guest-items">'+
   Array.from({length:7},(_,i)=>'<label>F'+(i+1)+'<select name="slot_'+(i+1)+'"><option value="">— 空槽 —</option>'+
    GUEST_ITEMS.map(([id,name])=>'<option value="'+id+'" '+(gear.slots[i]===id?'selected':'')+'>'+name+'</option>').join('')+
    '</select></label>').join('')+
-  '</div><button type="submit">儲存練習配裝</button></form><p>正式裝備上限也是 7 格；這裡只影響本機練習。</p></section>';
+  '</div><button type="submit">儲存練習配裝</button> <button type="button" id="xtankGuestGearRevert" hidden>還原已儲存配裝</button></form><p>正式裝備上限也是 7 格；這裡只影響本機練習。</p></section>';
   const gearForm=$('#xtankGuestGearForm'),moveNote=$('#xtankGuestGearMove');
+  const weaponField=gearForm.elements.weapon,saveButton=gearForm.querySelector('[type=submit]');
+  const revertButton=$('#xtankGuestGearRevert');
   const fields=Array.from({length:7},(_,i)=>gearForm.elements['slot_'+(i+1)]);
-  let draft=gear.slots;
+  function syncDraft(message=''){
+   const changed=gear.weapon!==saved.weapon||gear.slots.some((value,i)=>value!==saved.slots[i]);
+   guestGearDraft=changed?gear:null;
+   if(changed)msg('');
+   weaponField.value=gear.weapon;
+   fields.forEach((field,i)=>{field.value=gear.slots[i]??'';});
+   saveButton.disabled=!changed;
+   revertButton.hidden=!changed;
+   moveNote.textContent=changed?(message?message+'。':'')+'尚未儲存；下場對戰仍使用已儲存配裝。':message||help;
+  }
+  syncDraft();
+  weaponField.addEventListener('change',()=>{
+   gear={...gear,weapon:weaponField.value};
+   syncDraft();
+  });
   for(const [i,field] of fields.entries())field.addEventListener('change',()=>{
-   const item=field.value||null,move=movePracticeItem(draft,i,item);
+   const item=field.value||null,move=movePracticeItem(gear.slots,i,item);
    if(!move)return;
-   draft=move.slots;
-   for(const [index,control] of fields.entries())control.value=draft[index]??'';
+   gear={...gear,slots:move.slots};
    const at='F'+(i+1),from=move.movedFrom===null?null:'F'+(move.movedFrom+1);
    const name=GUEST_ITEMS.find(([id])=>id===item)?.[1];
-   moveNote.textContent=(from?(move.displaced?from+' 與 '+at+' 已交換':name+' 已從 '+from+' 移到 '+at):
-    (item?at+' 已改為 '+name:at+' 已清空'))+'；儲存後才套用。';
+   syncDraft(from?(move.displaced?from+' 與 '+at+' 已交換':name+' 已從 '+from+' 移到 '+at):
+    (item?at+' 已改為 '+name:at+' 已清空'));
+  });
+  revertButton.addEventListener('click',()=>{
+   gear=saved;syncDraft('已還原上次儲存的配裝。');msg('');weaponField.focus();
   });
   gearForm.addEventListener('submit',event=>{
    event.preventDefault();
-   const slots=fields.map(field=>field.value),equipped=slots.filter(Boolean);
-   if(new Set(equipped).size!==equipped.length){msg('每種道具只能裝備一格');return;}
-   let saved;
-   try{saved=savePracticeGear(localPreferencesStorage(),{weapon:gearForm.elements.weapon.value,slots});}
+   if(!guestGearDraft)return;
+   try{saved=savePracticeGear(localPreferencesStorage(),gear);}
    catch{
     const error='無法儲存練習配裝：請允許網站儲存後再試。草稿仍保留。';
     moveNote.textContent=error;msg(error);return;
    }
-   draft=saved.slots;
-   moveNote.textContent='已儲存配裝；下場對戰生效。';
+   gear=saved;
+   syncDraft('已儲存配裝；下場對戰生效。');
    msg('已儲存 '+GUEST_WEAPONS.find(([id])=>id===saved.weapon)[1]+'；下場對戰生效');
   });
  }else{
