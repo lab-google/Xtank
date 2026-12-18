@@ -28,7 +28,7 @@ import {chessBoardTiles,fitMapField} from './map-geometry.js';
 import {radarContact,drawRadarSymbol,drawRadarLegend} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
-import {matchScoreboard} from './hud-scoreboard.js';
+import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
 import {FLAG_CAPTURE_RADIUS,FLAG_RADAR_LABEL,flagHomeBase,flagHomeGuidance,drawFlagHomeMarker} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode} from './controls.js';
@@ -1188,18 +1188,38 @@ function tick(dt){
     if(match.ended)showResult();
   }
 }
+function markOwnTeam(node){
+  node.dataset.ownTeam='';
+  const tag=document.createElement('small');tag.className='own-team-tag';tag.textContent='我方';
+  return tag;
+}
+function renderResultTeams(rows,mode,details){
+  const board=el('resultTeamScores'),summary=el('resultTeamDetails');
+  board.hidden=!rows.length;summary.hidden=!details;summary.textContent=details;
+  el('resultTeamUnit').textContent=mode==='FLAG_HOLD'?'旗分':'擊破分';
+  board.querySelector('tbody').replaceChildren(...rows.map(row=>{
+    const tr=document.createElement('tr');tr.dataset.team=row.team;
+    const rank=document.createElement('td');rank.textContent=row.rank;
+    const label=document.createElement('th');label.scope='row';label.textContent=row.label;
+    const points=document.createElement('td');points.textContent=row.points;
+    if(row.own)label.append(markOwnTeam(tr));
+    tr.append(rank,label,points);return tr;
+  }));
+}
 function showResult(){
   if(!match||resultShown)return;
   el('pauseBadge').hidden=true;
   resultShown=true;paused=true;clearBattleInput();battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
   const info=match.summary();
   const own=match.tanks.find(t=>t.id==='player');
-  el('resultTitle').textContent=spectating?'觀戰結束':info.title;
+  const teamRows=teamScoreRows(match.mode,match.scores,spectating?null:own?.team,true);
+  const localResult=!online?localTeamResult(match,teamRows):null;
+  el('resultTitle').textContent=spectating?'觀戰結束':localResult?.title??info.title;
   el('resultStats').textContent=(spectating?'觀戰紀錄':('擊破 '+info.kills+' / 被擊破 '+info.deaths+
     ' / 助攻 '+(own?.assists||0)+' / 傷害 '+Math.round(own?.damage||0)+
     (match.mode==='FLAG_HOLD'?' / 旗分 '+(own?.score||0):'')))+
-    (!spectating&&info.rank?' / 名次 第 '+info.rank+' 名':'')+
-    (info.teamScore?' / '+info.teamScore.map((score,i)=>(match.mode==='FLAG_HOLD'?(i===0?'紅隊':'藍隊'):'第'+(i+1)+'隊')+' '+score).join('、'):'');
+    (!spectating&&info.rank?' / 名次 第 '+info.rank+' 名':'');
+  renderResultTeams(teamRows,match.mode,localResult?.details??'');
   el('resultRewards').textContent=spectating?'觀戰不會獲得正式獎勵':
     !online?'單機練習不發放正式獎勵':
     !officialRound?'LAN 練習不發放正式獎勵':'等待官方資料庫結算與入帳…';
@@ -1233,11 +1253,13 @@ function updateHUD(){
   el('shieldBar').style.width=(100*p.shield/p.maxShield)+'%';
   const mode=match.mode==='FFA'?'個人死鬥':match.mode==='TDM'?'團隊死鬥':'奪旗';
   el('matchInfo').textContent=mode+' · '+MAPS[match.mapId].name+' · '+match.tanks.length+' 台坦克';
-  const score=matchScoreboard(match,p);
-  const scoreEntries=el('scoreEntries'),scoreKey=score.entries.join('|');
+  const score=matchScoreboard(match,p,!spectating);
+  const scoreEntries=el('scoreEntries'),scoreKey=score.entries.map(entry=>entry.text+Number(entry.own)).join('|');
   if(scoreEntries.dataset.current!==scoreKey){
-    scoreEntries.replaceChildren(...score.entries.map(text=>{
-      const cell=document.createElement('span');cell.className='score-entry';cell.textContent=text;return cell;
+    scoreEntries.replaceChildren(...score.entries.map(entry=>{
+      const cell=document.createElement('span');cell.className='score-entry';cell.textContent=entry.text;
+      if(entry.own)cell.append(markOwnTeam(cell));
+      return cell;
     }));
     scoreEntries.dataset.current=scoreKey;
   }

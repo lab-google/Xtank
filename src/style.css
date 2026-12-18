@@ -265,3 +265,20 @@
 #pauseSettingsContent .control-binding{min-width:0}
 #pauseSettingsContent .control-binding button{overflow-wrap:anywhere}
 @media(max-width:400px){#pauseSettingsContent .controls-grid{grid-template-columns:1fr}}
+
+/* Distinguish the player's team by text and outline, not tank/relative colors. */
+.own-team-tag{display:inline-block;margin-inline-start:.35em;padding:0 .25em;border:1px solid currentColor;border-radius:3px;color:#ffdc78;font-size:.78em;font-weight:800;line-height:1.15;white-space:nowrap;vertical-align:.06em}
+#hud .score-entry[data-own-team]{color:#ffefc2}
+#resultMenu .panel{max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+#resultMenu .panel:has(#resultTeamScores:not([hidden])) #resultStats{margin:10px 0;font-size:14px;line-height:1.45}
+#resultTeamScores{margin:12px 0;color:#edf4ff}
+#resultTeamScores h2{margin:0 0 4px;font-size:16px}
+#resultTeamDetails{margin:0 0 8px;color:#bdd0e6;font-size:13px}
+#resultTeamScores table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.3}
+#resultTeamScores th,#resultTeamScores td{border-bottom:1px solid #4b6078;padding:3px 7px;text-align:left}
+#resultTeamScores th:first-child,#resultTeamScores td:first-child{width:18%}
+#resultTeamScores th:last-child,#resultTeamScores td:last-child{width:22%;text-align:right}
+#resultTeamScores thead{color:#bcd0e6}
+#resultTeamScores tbody tr[data-own-team]{color:#ffedbd;background:#534625}
+#resultTeamScores tbody tr[data-own-team] td:first-child{box-shadow:inset 3px 0 #ffdc78}
+#resultTeamScores:not([hidden])~#resultRewards{font-size:13px;line-height:1.45}

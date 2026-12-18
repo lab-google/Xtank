@@ -1,18 +1,51 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {matchScoreboard} from '../src/hud-scoreboard.js';
+import {Game} from '../src/simulation.js';
+import {localTeamResult,matchScoreboard,teamScoreRows} from '../src/hud-scoreboard.js';
 
-test('full team list, target and clock are independent values',()=>{
-  const match={mode:'TDM',scores:[0,1,2,3,4,5,6,7],target:30,time:44.1};
-  const s=matchScoreboard(match,{});
-  assert.deepEqual(s.entries,match.scores.map((v,i)=>'第'+(i+1)+'隊 '+v));
+test('the eight-team HUD stays in team order; the real team 8 is marked, not the first row',()=>{
+  const match={mode:'TDM',scores:[0,8,0,3,4,5,0,7],target:30,time:44.1};
+  const own={team:7};
+  const s=matchScoreboard(match,own);
+  assert.deepEqual(s.entries,match.scores.map((v,i)=>({text:'第'+(i+1)+'隊 '+v,own:i===7})));
   assert.equal(s.target,'勝利目標 30');
   assert.equal(s.clock,'00:45');
+  assert.deepEqual(matchScoreboard(match,own,false).entries.map(r=>r.own),Array(8).fill(false));
+  assert.equal(matchScoreboard(match,{team:3}).entries.findIndex(r=>r.own),3);
 });
 
-test('flag teams and classic free-for-all preserve their own scoring labels',()=>{
-  const flag=matchScoreboard({mode:'FLAG_HOLD',scores:[2,3],target:5,time:null},{});
-  assert.deepEqual(flag,{entries:['紅 2','藍 3'],target:'勝利目標 5',clock:'不限時'});
-  const ffa=matchScoreboard({mode:'FFA',tanks:[{score:2},{score:6}],time:63},{kills:2});
-  assert.deepEqual(ffa,{entries:['你的擊殺 2','榜首 6'],target:'',clock:'01:03'});
+test('flag and free-for-all retain their scoring meanings and clocks; FFA has no teams',()=>{
+  const flag=matchScoreboard({mode:'FLAG_HOLD',scores:[2,3],target:5,time:null},{team:1});
+  assert.deepEqual(flag,{entries:[{text:'紅隊 2',own:false},{text:'藍隊 3',own:true}],target:'勝利目標 5',clock:'不限時'});
+  const ffa=matchScoreboard({mode:'FFA',tanks:[{score:2},{score:6}],time:63},{kills:2,team:0});
+  assert.deepEqual(ffa,{entries:[{text:'你的擊殺 2',own:false},{text:'榜首 6',own:false}],target:'',clock:'01:03'});
+  assert.deepEqual(teamScoreRows('FFA',[1,0],0,true),[]);
+  assert.equal(localTeamResult({},[]),null);
+});
+
+test('the score breakdown ranks eight teams from unmodified simulation scores and points',()=>{
+  const game=new Game({mode:'TDM',teamCount:8,size:8,teamAssignments:[7,0,1,2,3,4,5,6]});
+  const scores=[0,11,1,11,3,5,0,7];
+  game.scores.splice(0,scores.length,...scores);
+  const rows=teamScoreRows(game.mode,game.scores,game.tanks[0].team,true);
+  assert.deepEqual(rows.map(({team,rank,points})=>[team,rank,points]),[[1,1,11],[3,1,11],[7,3,7],[5,4,5],[4,5,3],[2,6,1],[0,7,0],[6,7,0]]);
+  assert.deepEqual(rows.filter(row=>row.own).map(row=>row.team),[7]);
+  assert.deepEqual(game.scores,scores);
+  assert.deepEqual(localTeamResult({...game,time:0},rows),{title:'我方未獲勝 · 最高分並列',details:'對戰時間到 · 我方第 3 名'});
+  assert.equal(game.summary().title,'敵隊獲勝'); // Actual rule still records this player as defeated.
+});
+
+test('0:0 at time-out is a tie and both sides remain at rank 1',()=>{
+  const match={mode:'TDM',scores:[0,0],target:30,time:0};
+  const ranking=teamScoreRows(match.mode,match.scores,1,true);
+  assert.deepEqual(ranking.map(row=>row.rank),[1,1]);
+  assert.deepEqual(localTeamResult(match,ranking),{title:'平手',details:'對戰時間到 · 我方並列第 1 名'});
+});
+
+test('the unique flag winner is named, uses the flag limit rather than a timer, and marks the correct side',()=>{
+  const match={mode:'FLAG_HOLD',scores:[1,3],target:3,time:null};
+  const loss=teamScoreRows(match.mode,match.scores,0,true);
+  assert.deepEqual(localTeamResult(match,loss),{title:'藍隊獲勝',details:'達到勝利目標 3 分 · 我方第 2 名'});
+  assert.deepEqual(localTeamResult(match,teamScoreRows(match.mode,match.scores,1,true)),{title:'我方獲勝！',details:'達到勝利目標 3 分 · 我方第 1 名'});
+  assert.ok(teamScoreRows(match.mode,match.scores,null,true).every(row=>!row.own));
 });

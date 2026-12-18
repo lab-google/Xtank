@@ -342,7 +342,16 @@
     <script>if(["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&new URLSearchParams(location.search).get("qa_guest")==="1"){document.querySelector("#startMenu .panel").replaceChildren(document.getElementById("xtankQaLobby").content.cloneNode(true));}document.getElementById("xtankQaLobby").remove();</script>
     <section id="resultMenu" class="overlay" hidden>
       <div class="panel"><p class="eyebrow">MATCH COMPLETE</p><h1 id="resultTitle">對戰結束</h1>
-        <div id="resultStats"></div><p id="resultRewards" role="status" aria-live="polite"></p><button id="againButton" class="primary">重新開戰</button>
+        <div id="resultStats"></div>
+        <section id="resultTeamScores" aria-labelledby="resultTeamHeading" hidden>
+          <h2 id="resultTeamHeading">隊伍比分名次</h2>
+          <p id="resultTeamDetails" hidden></p>
+          <table aria-labelledby="resultTeamHeading">
+            <thead><tr><th scope="col">名次</th><th scope="col">隊伍</th><th scope="col" id="resultTeamUnit">比分</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <p id="resultRewards" role="status" aria-live="polite"></p><button id="againButton" class="primary">重新開戰</button>
         <button id="returnButton" class="secondary">返回主畫面</button>
 
       </div>
