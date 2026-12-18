@@ -2,6 +2,7 @@ import {killXp,FLAG_XP,effectiveUpgrade} from './progression.js';
 export {effectiveUpgrade} from './progression.js';
 // Headless, deterministic rules core. All numbers are prototype proposals, not original game data.
 import {planGroundRoute,walkableSegment} from './navigation.js';
+import {flagHomeBase} from './flag-home-base.js';
 import {itemAvailability} from './item-availability.js';
 import {CLASSIC_MAPS} from './classic-maps.js';
 import {nearbyObstacles} from './obstacle-spatial-index.js';
@@ -481,8 +482,8 @@ export class Game {
       }else if(holder.id===t.id){
         // Capture-at-base rules: the carrier scores only after taking the
         // neutral flag back to its own base, not by surviving in a safe zone.
-        gx=(t.team===RED?4:44)*MAP_SCALE;
-        gz=13*MAP_SCALE_Z;
+        const home=flagHomeBase(t.team,WIDTH,DEPTH);
+        gx=home.x;gz=home.z;
       }else if(holder.team!==t.team){
         // The opposing carrier becomes the objective until the flag drops.
         gx=holder.x;gz=holder.z;
@@ -654,8 +655,8 @@ export class Game {
         if(!h||!h.alive){this.flag.holder=null;this.flag.respawn=0;this.flag.holdTime=0;}
         else {this.flag.x=h.x;this.flag.z=h.z;this.flag.holdTime+=dt;
           // Earn a flag point only after taking the neutral flag back to your base.
-          const homeX=(h.team===RED?4:44)*MAP_SCALE,homeZ=13*MAP_SCALE_Z;
-          if(Math.hypot(h.x-homeX,h.z-homeZ)<=9){
+          const home=flagHomeBase(h.team,WIDTH,DEPTH);
+          if(home&&Math.hypot(h.x-home.x,h.z-home.z)<=home.radius){
             this.scores[h.team]++;h.score++;for(const teammate of this.tanks)if(teammate.team===h.team)teammate.earnedXp=(teammate.earnedXp||0)+FLAG_XP;this.events.push({type:'flagScore',team:h.team,id:h.id});
             if(this.scores[h.team]>=this.target)this.ended=true;
             this.flag.respawn=2;this.flag.holder=null;this.flag.holdTime=0;

@@ -28,6 +28,7 @@ import {radarContact,drawRadarSymbol,drawRadarLegend} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {matchScoreboard} from './hud-scoreboard.js';
+import {FLAG_CAPTURE_RADIUS,FLAG_RADAR_LABEL,flagHomeBase,flagHomeGuidance,drawFlagHomeMarker} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode} from './controls.js';
 import * as THREE from 'three';
@@ -752,6 +753,12 @@ function makeFlag(){
   scene.add(flagGroup);
 }
 makeFlag();
+// Persistent, lightweight marker: one mesh for this viewer's real capture zone.
+const homeZone=new THREE.Mesh(new THREE.RingGeometry(FLAG_CAPTURE_RADIUS-.55,FLAG_CAPTURE_RADIUS,48),
+  new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,opacity:.82,depthWrite:false}));
+homeZone.rotation.x=-Math.PI/2;
+homeZone.visible=false;
+scene.add(homeZone);
 function clearModels(){
   clearTimeout(hitMarkerTimer);lastHitText='';lastHitUntil=0;el('hitMarker').hidden=true;
   // Remove transient children before releasing their host tank meshes.
@@ -1121,6 +1128,13 @@ function viewUpdate(dt){
     flagGroup.children[1].userData.wave?.(performance.now()/1000);
   }
   const followed=match.tanks[0],visual=models.get(followed.id);
+  const flagGuide=spectating?null:flagHomeGuidance(match,followed);
+  const home=flagGuide?flagHomeBase(followed.team,WIDTH,DEPTH):null;
+  homeZone.visible=Boolean(home);
+  if(home){
+    homeZone.position.set(home.x,.07,home.z);
+    homeZone.material.color.setHex(flagGuide.carrying?0xffda57:0xffffff);
+  }
   updateFollowCamera(visual?{...followed,x:visual.position.x,z:visual.position.z}:followed,dt);
   // Use the actual frame's camera for the view-facing ribbon and its bounds.
   for(const [id,mesh] of bulletModels)if(mesh.userData.trail)updateProjectileTrail(mesh.userData.trail,mesh,camera,effectNow,online?null:projectileSamples.get(id));
@@ -1231,9 +1245,9 @@ function updateHUD(){
     if(button.getAttribute('aria-pressed')!==String(abilityActive))button.setAttribute('aria-pressed',String(abilityActive));
   }
   if(!p.alive)el('statusText').textContent='重生倒數 '+Math.ceil(p.respawn)+' 秒';
+  else if(!spectating&&flagHomeGuidance(match,p)?.carrying&&p.stunTime<=0&&p.slowTime<=0)el('statusText').textContent='已持旗 · 回小地圖的金色房子得分';
   else if(p.abilityTime>0)el('statusText').textContent='特殊技能啟用中 · 消耗能量';
   else if(performance.now()<lastHitUntil)el('statusText').textContent=lastHitText;
-  else if(match.mode==='FLAG_HOLD'&&match.flag.holder===p.id)el('statusText').textContent='奪旗成功，帶回'+(p.team===0?'紅':'藍')+'隊基地得分';
   else if(p.stunTime>0)el('statusText').textContent='定身中 '+p.stunTime.toFixed(1)+' 秒';
   else if(p.slowTime>0)el('statusText').textContent='減速中 '+p.slowTime.toFixed(1)+' 秒';
   else el('statusText').textContent='技能：'+(p.hp<=1?'能量不足':'就緒');
@@ -1315,6 +1329,14 @@ function drawMap(){
     if(b.owner!=='player'&&!(match.mode!=='FFA'&&b.team===own.team)&&!(own.radarTime>0||(own.kind==='A'&&own.abilityTime>0)))continue;
     const x=b.x*scale,y=b.z*scale;ctx.beginPath();ctx.moveTo(x-2.5,y-2.5);ctx.lineTo(x+2.5,y+2.5);ctx.moveTo(x+2.5,y-2.5);ctx.lineTo(x-2.5,y+2.5);ctx.strokeStyle='#ffbd63';ctx.lineWidth=1.5;ctx.stroke();
   }
+  const flagGuide=spectating?null:flagHomeGuidance(match,own);
+  const home=flagGuide?flagHomeBase(own.team,WIDTH,DEPTH):null;
+  // Anchor the bottom of the house above the scoring center so the tank
+  // at that location can still be seen (including its original spawn).
+  if(home)drawFlagHomeMarker(ctx,home.x*scale,home.z*scale-6,flagGuide.carrying);
+  const defaultRadarLabel=canvas.dataset.defaultRadarLabel??(canvas.dataset.defaultRadarLabel=canvas.getAttribute('aria-label')||FLAG_RADAR_LABEL);
+  const label=home?defaultRadarLabel+'、房子是我方基地（'+flagGuide.name+'）':defaultRadarLabel;
+  if(canvas.getAttribute('aria-label')!==label)canvas.setAttribute('aria-label',label);
   ctx.restore();
   drawRadarLegend(ctx,w,h-16);
 }
