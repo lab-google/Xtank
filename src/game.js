@@ -45,7 +45,7 @@ import {localRoomRoster,localRoomSummary,localRoomTeamName} from './local-room.j
 import {createStudioReflection} from './tank-surface.js';
 import {placeFirstPersonModel} from './cockpit-framing.js';
 import {OnlineConnection} from './online.js';
-import {battleWeaponKeys,LEGACY_WEAPON_KEYS} from './weapon-loadout.js';
+import {battleWeaponKeys,battleWeaponRows,LEGACY_WEAPON_KEYS} from './weapon-loadout.js';
 import {Game, TANKS, WEAPONS, ITEMS, DEFAULT_ITEM_SLOTS, OBSTACLES, MAPS, WIDTH, DEPTH, MAP_SCALE, MAP_SCALE_Z, flagSpawnCandidates, initialTankLayout, projectileVisibleTo} from './simulation.js';
 
 const el = id => document.getElementById(id);
@@ -572,7 +572,18 @@ function sampleTouchZoom(){
 let fpsYaw=0,firstPersonModel=null,firstPersonKind=null,needsSpawnAim=false;
 const touchLook=new TouchLookTracker();let lastTouchLookAt=0;
 let aimSensitivity=readInputPreference('xtankMouseSensitivity',normalizeSensitivity,1);
+let pickerMatch=null;
+function closeTouchWeaponPicker(restoreFocus=false){
+ const picker=el('touchWeaponPicker'),original=pickerMatch;
+ pickerMatch=null;
+ if(!picker.open)return;
+ picker.close();
+ if(restoreFocus&&original&&match===original&&!paused&&!resultShown&&!contextLost){
+  el('touchWeaponPickerOpen').focus({preventScroll:true});
+ }
+}
 function clearBattleInput(){
+ closeTouchWeaponPicker();
  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityQueue=false;touchLook.reset();
  document.querySelectorAll('[data-touch].pressed').forEach(button=>button.classList.remove('pressed'));
 }
@@ -1308,11 +1319,12 @@ function updateHUD(){
   else if(p.stunTime>0)el('statusText').textContent='定身中 '+p.stunTime.toFixed(1)+' 秒';
   else if(p.slowTime>0)el('statusText').textContent='減速中 '+p.slowTime.toFixed(1)+' 秒';
   else el('statusText').textContent='技能：'+(p.hp<=1?'能量不足':'就緒');
-   const weapons=weaponKeys.map((k,i)=>{
-    const w=WEAPONS[k],ammo=w.ammo<0?'∞':p.ammo[k]||0;
-     const locked=officialWeaponAllowlist&&!officialWeaponAllowlist.has(k);
-    return '<div class="slot '+(k===p.weapon?'selected':'')+(locked?' locked':'')+'">'+displayCode(bindings['weapon'+(i+1)])+'. '+equipmentIcon(k)+'<span class="weapon-name">'+w.name+'</span>'+'<small>'+(locked?'未配裝':'彈量 '+ammo)+'</small></div>';
-  }).join('');
+  const liveWeaponRows=battleWeaponRows(weaponKeys,p.ammo,officialWeaponAllowlist);
+  const weapons=liveWeaponRows.map(({key,index,name,ammo,locked})=>
+   '<div class="slot '+(key===p.weapon?'selected':'')+(locked?' locked':'')+'">'+displayCode(bindings['weapon'+(index+1)])+
+   '. '+equipmentIcon(key)+'<span class="weapon-name">'+name+'</span><small>'+(locked?'未配裝':'彈量 '+ammo)+'</small></div>'
+  ).join('');
+  if(el('touchWeaponPicker').open)syncTouchWeaponRows(liveWeaponRows,p.weapon);
   const weaponList=el('weaponList');if(weaponList.dataset.lastMarkup!==weapons){weaponList.innerHTML=weapons;weaponList.dataset.lastMarkup=weapons;}
   const itemList=el('itemList'),slots=(p.itemSlots||DEFAULT_ITEM_SLOTS).slice(0,7);
   if(itemList){
@@ -1920,13 +1932,67 @@ el('hostServerButton').addEventListener('click',async()=>{
 for(const id of ['hudAbilityButton','touchAbilityButton'])el(id)?.addEventListener('click',event=>{
  if(match&&!paused&&!resultShown&&!spectating&&!event.currentTarget.disabled)abilityQueue=true;
 });
+function selectBattleWeapon(index){
+ const key=weaponKeys[index],pilot=match?.tanks[0];
+ if(!pilot||!key||(officialWeaponAllowlist&&!officialWeaponAllowlist.has(key)))return false;
+ selectedWeapon=index;pilot.weapon=key;
+ return true;
+}
+const touchWeaponPicker=el('touchWeaponPicker'),weaponPickerOpen=el('touchWeaponPickerOpen');
+const touchWeaponChoices=el('touchWeaponPickerChoices');
+function syncTouchWeaponRows(rows,current){
+ const choices=[...touchWeaponChoices.children];
+ // Key list is fixed for a round; close if an authoritative state replaces it.
+ if(choices.length!==rows.length||rows.some((row,i)=>choices[i].dataset.weaponKey!==row.key)){
+  closeTouchWeaponPicker();return;
+ }
+ for(const [i,row] of rows.entries()){
+  const button=choices[i],pressed=String(row.key===current);
+  if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+  if(button.disabled!==row.locked)button.disabled=row.locked;
+  const state=button.lastElementChild,label=row.locked?'未配裝':'彈量 '+row.ammo;
+  if(state.textContent!==label)state.textContent=label;
+ }
+}
+weaponPickerOpen.addEventListener('click',()=>{
+ const pilot=match?.tanks[0];
+ if(!pilot||paused||resultShown||spectating||contextLost||touchWeaponPicker.open)return;
+ const rows=battleWeaponRows(weaponKeys,pilot.ammo,officialWeaponAllowlist);
+ if(!rows.length)return;
+ // Drop held touch/keyboard input rather than firing into a menu interaction.
+ clearBattleInput();
+ touchWeaponChoices.replaceChildren(...rows.map(row=>{
+  const button=document.createElement('button');
+  button.type='button';button.dataset.weaponKey=row.key;button.dataset.weaponSlot=row.index;
+  button.className='touch-weapon-choice';
+  const icon=document.createElement('span');icon.className='touch-weapon-icon';icon.innerHTML=equipmentIcon(row.key);icon.setAttribute('aria-hidden','true');
+  const label=document.createElement('strong');label.textContent=(row.index+1)+'. '+row.name;
+  const state=document.createElement('small');button.append(icon,label,state);
+  return button;
+ }));
+ syncTouchWeaponRows(rows,pilot.weapon);
+ pickerMatch=match;
+ touchWeaponPicker.showModal();
+ (touchWeaponChoices.querySelector('[aria-pressed="true"]:not(:disabled)')??el('touchWeaponPickerClose')).focus({preventScroll:true});
+});
+touchWeaponChoices.addEventListener('click',event=>{
+ const option=event.target.closest('button[data-weapon-slot]');
+ if(!option||option.disabled||!touchWeaponPicker.open||match!==pickerMatch||paused||resultShown||spectating||contextLost)return;
+ if(selectBattleWeapon(Number(option.dataset.weaponSlot))){
+  closeTouchWeaponPicker(true);updateHUD();
+ }
+});
+el('touchWeaponPickerClose').addEventListener('click',()=>closeTouchWeaponPicker(true));
+touchWeaponPicker.addEventListener('cancel',event=>{
+ event.preventDefault();closeTouchWeaponPicker(true);
+});
 window.addEventListener('keydown',e=>{
-  // A native dialog owns its Escape and submit keys while it is open.
-  if(el('pauseLeaveDialog').open)return;
+  // Native dialog Esc/Space/Enter belong to the active interface, not combat.
+  if(el('pauseLeaveDialog').open||touchWeaponPicker.open)return;
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
   // Focused battle buttons keep native Space/Enter activation rather than firing.
   if(['Space','Enter','NumpadEnter'].includes(e.code)&&e.target instanceof HTMLElement&&
-    e.target.matches('#hudAbilityButton,#touchAbilityButton,[data-touch="weapon"]'))return;
+    e.target.matches('#hudAbilityButton,#touchAbilityButton,#touchWeaponPickerOpen,[data-touch="weapon"]'))return;
   const pauseKey=e.code===bindings.pause||e.code===bindings.menu||e.code==='Escape';
   // Paused buttons retain native keyboard activation and focus movement even
   // if one of these keys is mapped to an action during combat.
@@ -1942,11 +2008,7 @@ window.addEventListener('keydown',e=>{
   if(e.code===bindings.zoomIn)adjustCameraZoom(-1);
   if(e.code===bindings.zoomOut)adjustCameraZoom(1);
   for(let index=1;index<=7;index++)if(e.code===bindings['weapon'+index]){
-    const candidate=index-1;
-    if(!officialWeaponAllowlist||officialWeaponAllowlist.has(weaponKeys[candidate])){
-      selectedWeapon=candidate;
-      if(match.tanks[0])match.tanks[0].weapon=weaponKeys[selectedWeapon];
-    }else el('statusText').textContent='此武器尚未裝備，請到機庫配裝';
+    if(!selectBattleWeapon(index-1))el('statusText').textContent='此武器尚未裝備，請到機庫配裝';
   }
   for(let index=1;index<=7;index++)if(e.code===bindings['item'+index])selectedItem=index;
   if(e.code===bindings.useItem&&!e.repeat)useSelectedItem();
@@ -1964,9 +2026,7 @@ for(const button of document.querySelectorAll('[data-touch]')){
    if(!match||paused||resultShown)return;
    for(let i=1;i<=weaponKeys.length;i++){
     const n=(selectedWeapon+i)%weaponKeys.length;
-    if(!officialWeaponAllowlist||officialWeaponAllowlist.has(weaponKeys[n])){
-     selectedWeapon=n;if(match.tanks[0])match.tanks[0].weapon=weaponKeys[n];break;
-    }
+    if(selectBattleWeapon(n))break;
    }
   });
   continue;

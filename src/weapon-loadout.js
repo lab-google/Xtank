@@ -17,3 +17,13 @@ export function battleWeaponKeys(allowed,preferred){
  else if(allWeaponKeys.has(preferred)&&!keys.includes(preferred))keys[4]=preferred;
  return keys;
 }
+
+// Both the HUD and direct picker read the current loadout and combat ammo.
+// An owned empty slot remains selectable, matching the keyboard shortcuts.
+export function battleWeaponRows(keys,ammo,allowed=null){
+ return keys.flatMap((key,index)=>{
+  const w=WEAPONS[key];
+  if(!w)return [];
+  return [{key,index,name:w.name,ammo:w.ammo<0?'∞':ammo?.[key]??0,locked:allowed!==null&&!allowed.has(key)}];
+ });
+}

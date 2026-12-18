@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/simulation.js';
-import {battleWeaponKeys,LEGACY_WEAPON_KEYS} from '../src/weapon-loadout.js';
+import {battleWeaponKeys,battleWeaponRows,LEGACY_WEAPON_KEYS} from '../src/weapon-loadout.js';
 
 test('official battle shortcuts display only weapons carried by the selected vehicle',()=>{
  assert.deepEqual(battleWeaponKeys(new Set(['plasma']),'hurricane'),['plasma']);
@@ -38,4 +38,25 @@ test('ammo double is not consumed when no carried finite ammunition can increase
  player.ammo.chemical=0;
  assert.equal(game.useItem(player,1),false);
  assert.equal(player.itemCooldowns.ammo_double,undefined);
+});
+
+
+test('battle weapon rows retain the actual slot, name, and live ammo for both HUDs',()=>{
+ const keys=battleWeaponKeys(null,'hurricane');
+ const first=battleWeaponRows(keys,{mine:5});
+ assert.equal(first.length,7);
+ assert.deepEqual(first[0],{key:'hurricane',index:0,name:'颶風飛彈',ammo:'∞',locked:false});
+ assert.deepEqual(first[6],{key:'mine',index:6,name:'接觸地雷',ammo:5,locked:false});
+ assert.equal(battleWeaponRows(keys,{mine:4})[6].ammo,4);
+ assert.equal(battleWeaponRows(keys,{mine:0})[6].ammo,0);
+ assert.equal(battleWeaponRows(keys,{mine:0})[6].locked,false);
+});
+
+test('direct list never invents an equipped weapon or changes slot numbering',()=>{
+ const allowed=new Set(['vulcan']);
+ const keys=battleWeaponKeys(allowed,'hurricane');
+ assert.deepEqual(battleWeaponRows(keys,{},allowed),[{key:'vulcan',index:0,name:'火神機炮',ammo:'∞',locked:false}]);
+ assert.deepEqual(battleWeaponRows([],{},allowed),[]);
+ assert.equal(battleWeaponRows(['missing','mine'],{},allowed)[0].index,1);
+ assert.equal(battleWeaponRows(['missing','mine'],{},allowed)[0].locked,true);
 });

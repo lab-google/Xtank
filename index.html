@@ -46,6 +46,7 @@
           <button data-touch="pause" type="button">暫停</button>
           <button data-touch="camera" id="touchCameraButton" type="button">視角<small id="touchCameraZoomHint">雙指縮放</small></button>
           <button data-touch="nextItem" id="touchItemButton" type="button" aria-describedby="touchItemState"><span id="touchItemName">選道具</span><small id="touchItemState">未裝備</small></button>
+          <button id="touchWeaponPickerOpen" type="button" aria-haspopup="dialog" aria-controls="touchWeaponPicker">武器列表</button>
         </div>
       </div>
     </section>
@@ -374,6 +375,14 @@
       </div>
     </section>
     <div id="pauseBadge" role="dialog" aria-labelledby="pauseTitle" hidden><p id="pauseTitle">暫停中 · 按 P 繼續</p><button id="resumeButton" class="primary">繼續對戰</button><button id="fullscreenPause" class="secondary" type="button">全螢幕</button><details id="pauseSettings"><summary>遊戲設定</summary><div id="pauseSettingsContent"></div></details><button id="pauseHomeButton" class="secondary">返回主畫面</button></div>
+    <dialog id="touchWeaponPicker" aria-labelledby="touchWeaponPickerTitle" aria-describedby="touchWeaponPickerHelp">
+      <div class="touch-weapon-title">
+        <h2 id="touchWeaponPickerTitle">選擇戰場武器</h2>
+        <button id="touchWeaponPickerClose" type="button">關閉</button>
+      </div>
+      <p id="touchWeaponPickerHelp">戰鬥繼續進行。點選一格只會切換武器，不會射擊。</p>
+      <div id="touchWeaponPickerChoices" role="group" aria-label="可選武器及彈量"></div>
+    </dialog>
     <dialog id="pauseLeaveDialog" aria-labelledby="pauseLeaveTitle" aria-describedby="pauseLeaveMessage">
       <form method="dialog">
         <h2 id="pauseLeaveTitle">離開這場對戰？</h2>
