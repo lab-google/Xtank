@@ -560,7 +560,15 @@ const cameraArena=Object.freeze({width:WIDTH,depth:DEPTH});
 const cameraRaycaster=new THREE.Raycaster();
 let cameraMode=3; // Original-style chase view; first-person and overhead remain available.
 let cameraZoom=1,cameraZoomTarget=1;
-function adjustCameraZoom(direction){if(cameraMode===4)return;cameraZoomTarget=Math.max(.55,Math.min(2,cameraZoomTarget*Math.exp(direction*.12)));}
+function scaleCameraDistance(logScale){
+ if(cameraMode===4)return;
+ cameraZoomTarget=Math.max(.55,Math.min(2,cameraZoomTarget*Math.exp(logScale)));
+}
+function adjustCameraZoom(direction){scaleCameraDistance(direction*.12);}
+function sampleTouchZoom(){
+ const step=touchLook.takePinchLogScale();
+ if(step)scaleCameraDistance(step);
+}
 let fpsYaw=0,firstPersonModel=null,firstPersonKind=null,needsSpawnAim=false;
 const touchLook=new TouchLookTracker();let lastTouchLookAt=0;
 let aimSensitivity=readInputPreference('xtankMouseSensitivity',normalizeSensitivity,1);
@@ -596,11 +604,13 @@ function showCameraMode(){
  const label=CAMERA_VIEWS[cameraMode].name;
  el('cameraModeBadge').textContent='視角 '+(CAMERA_MODES.indexOf(cameraMode)+1)+'/'+CAMERA_MODES.length+' · '+label+
   (matchMedia('(pointer: coarse)').matches?'':' · '+displayCode(bindings.camera)+' 切換視角');
- el('touchCameraButton')?.setAttribute('aria-label','切換視角，目前為'+label);
+ el('touchCameraButton')?.setAttribute('aria-label','切換視角，目前為'+label+(cameraMode===4?'，視距固定':'；可在戰場雙指縮放'));
+ const zoomHint=el('touchCameraZoomHint');if(zoomHint)zoomHint.textContent=cameraMode===4?'固定視距':'雙指縮放';
  if(firstPersonModel)firstPersonModel.visible=cameraMode===4;
  document.body.classList.toggle('xtank-first-person',cameraMode===4);
 }
 function cycleCamera(){
+ touchLook.reset();
  cameraMode=CAMERA_MODES[(CAMERA_MODES.indexOf(cameraMode)+1)%CAMERA_MODES.length];
  fpsYaw=normalizeAimYaw(match?.tanks?.[0]?.aimYaw??fpsYaw);
  showCameraMode();
@@ -1479,6 +1489,7 @@ function animate(now){
   if(!qaNativeArt&&!qualityReduced&&slowFrames>1.2){
     qualityReduced=true;try{sessionStorage.setItem('xtankLowPower','1');}catch{}if(!contextLost)reduceGraphics();
   }
+  if(match&&!paused&&!resultShown&&!document.hidden&&!contextLost)sampleTouchZoom();
   if(match&&(!paused||online)&&!document.hidden){
     // This is the same authoritative 20 Hz interval used by the game host.
     // Six allowed catch-up steps cover 300 ms, rather than 100 ms at 60 Hz.
@@ -1986,25 +1997,34 @@ for(const button of document.querySelectorAll('[data-touch]')){
  button.addEventListener('pointercancel',release);
  button.addEventListener('lostpointercapture',release);
 }
+const touchBattleActive=()=>match&&!paused&&!resultShown&&!contextLost&&CAMERA_MODES.includes(cameraMode);
 renderer.domElement.addEventListener('pointerdown',event=>{
- if(event.pointerType==='touch'){
-  mouseX=event.clientX;mouseY=event.clientY;
-  if(CAMERA_MODES.includes(cameraMode)&&match&&!paused&&touchLook.begin(event.pointerId,event.clientX)){
-   lastTouchLookAt=performance.now();
-   event.preventDefault();
-  }
- }
+ if(event.pointerType!=='touch'||!touchBattleActive())return;
+ // Suppress compatibility mouse input even for an extra canvas finger.
+ event.preventDefault();
+ if(!touchLook.begin(event.pointerId,event.clientX,event.clientY))return;
+ mouseX=event.clientX;mouseY=event.clientY;lastTouchLookAt=performance.now();
+ renderer.domElement.setPointerCapture?.(event.pointerId);
 });
 renderer.domElement.addEventListener('pointermove',event=>{
- if(event.pointerType!=='touch'||!event.buttons)return;
- mouseX=event.clientX;mouseY=event.clientY;
- if(CAMERA_MODES.includes(cameraMode)&&match&&!paused){
-  const delta=touchLook.move(event.pointerId,event.clientX);
-  if(delta){fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(delta,.006,aimSensitivity));lastTouchLookAt=performance.now();}
+ if(event.pointerType!=='touch'||!event.buttons||!touchBattleActive())return;
+ const delta=touchLook.move(event.pointerId,event.clientX,event.clientY);
+ if(delta){
+  mouseX=event.clientX;mouseY=event.clientY;
+  fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(delta,.006,aimSensitivity));
  }
+ lastTouchLookAt=performance.now();
 });
-renderer.domElement.addEventListener('pointerup',event=>{if(event.pointerType==='touch')touchLook.end(event.pointerId);});
-renderer.domElement.addEventListener('pointercancel',event=>{if(event.pointerType==='touch')touchLook.end(event.pointerId);});
+renderer.domElement.addEventListener('pointerup',event=>{
+ if(event.pointerType!=='touch')return;
+ // A quick pinch may finish between render frames; consume the last
+ // measured span exactly once before discarding the lifted pointer.
+ if(touchBattleActive())sampleTouchZoom();
+ touchLook.end(event.pointerId);lastTouchLookAt=performance.now();
+});
+for(const type of ['pointercancel','lostpointercapture'])renderer.domElement.addEventListener(type,event=>{
+ if(event.pointerType==='touch'&&touchLook.end(event.pointerId))lastTouchLookAt=performance.now();
+});
 renderer.domElement.addEventListener('mousemove',event=>{
  if(CAMERA_MODES.includes(cameraMode)&&match&&!paused&&performance.now()-lastTouchLookAt>300)
    fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(event.movementX,.0026,aimSensitivity));

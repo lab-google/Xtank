@@ -282,3 +282,4 @@
 #resultTeamScores tbody tr[data-own-team]{color:#ffedbd;background:#534625}
 #resultTeamScores tbody tr[data-own-team] td:first-child{box-shadow:inset 3px 0 #ffdc78}
 #resultTeamScores:not([hidden])~#resultRewards{font-size:13px;line-height:1.45}
+#touchCameraZoomHint{display:block;margin-top:1px;color:#dbeafb;font-size:9px;line-height:1.1;white-space:nowrap}
