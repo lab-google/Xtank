@@ -1,4 +1,4 @@
-import {TANKS} from './simulation.js';
+import {initialTankLayout,TANKS} from './simulation.js';
 
 // This is a PREVIEW of an offline AI match, not a network player lobby.
 // Real tank kinds and their spawn locations are decided by Game at start.
@@ -12,9 +12,15 @@ export function setLocalRoomSettings(panel,settings){
 }
 export function getLocalRoomSettings(panel){return localRoomSettings.get(panel)??null;}
 
-export function localRoomRoster({capacity=8,mode='TDM',teamCount=2,playerName='玩家',tankKind='X'}={}){
+function localRoomShape({capacity=8,mode='TDM',teamCount=2}={}){
  const count=Math.max(2,Math.min(8,Math.trunc(Number(capacity))||8));
  const teams=mode==='TDM'?Math.max(2,Math.min(count,Math.trunc(Number(teamCount))||2)):2;
+ return {count,teams,mode};
+}
+export const localRoomTeamName=(mode,index)=>mode==='FLAG_HOLD'?(index===0?'紅隊':'藍隊'):'第'+(index+1)+'隊';
+
+export function localRoomRoster({capacity=8,mode='TDM',teamCount=2,playerName='玩家',tankKind='X'}={}){
+ const {count,teams}=localRoomShape({capacity,mode,teamCount});
  const aiKinds=LOCAL_TANK_KINDS.filter(kind=>kind!==tankKind);
  const assigned=(seat)=>{
   if(mode==='FFA')return null;
@@ -38,16 +44,49 @@ export function localRoomSummary({capacity=8,mode='TDM',mapName='巨型書桌',m
  return `${mapName} · ${modeLabel} · ${roster.length} 台（1 真人＋${roster.length-1} 電腦） · ${finish}`;
 }
 
+export function localRoomFormation(seats,settings={}){
+ const {count,teams,mode}=localRoomShape(settings);
+ if(mode==='FFA')return {rows:[],assignments:null,error:''};
+ const rows=Array.from({length:teams},(_,team)=>({team,name:localRoomTeamName(mode,team),count:0,own:false}));
+ if(!Array.isArray(seats)||seats.length!==count)return {rows,assignments:null,error:'房間席位與分隊資料不一致'};
+ let invalid='';
+ const assignments=seats.map((value,i)=>{
+  if(value===null||value===undefined||(typeof value==='string'&&!value.trim())){
+   invalid||='請先為第 '+(i+1)+' 席分配隊伍。';return null;
+  }
+  const team=Number(value);
+  if((typeof value!=='number'&&typeof value!=='string')||!Number.isInteger(team)||!rows[team]){
+   invalid||='第 '+(i+1)+' 席的房間隊伍編號無效。';return null;
+  }
+  rows[team].count++;
+  if(i===0)rows[team].own=true;
+  return team;
+ });
+ if(invalid)return {rows,assignments:null,error:invalid};
+ const empty=rows.filter(row=>row.count===0);
+ if(empty.length)return {rows,assignments:null,error:'每一隊至少需要一台坦克；尚未分配：'+empty.map(row=>row.name).join('、')+'。'};
+ // Confirm the submitted configuration against the same constructor input
+ // that the real match and the map preview consume.
+ try{initialTankLayout({mode,size:count,teamCount:teams,teamAssignments:assignments});}
+ catch{return {rows,assignments:null,error:'目前無法配置開局出生位，請檢查分隊。'};}
+ return {rows,assignments,error:''};
+}
+
 /** Ordered by visible seat with human in seat 1; drives actual local combat. */
-export function normalizeLocalRoomTeams(seats,{capacity=8,mode='TDM',teamCount=2}={}){
- if(mode==='FFA')return null;
- const count=Math.max(2,Math.min(8,Math.trunc(Number(capacity))||8));
- const teams=mode==='FLAG_HOLD'?2:Math.max(2,Math.min(count,Math.trunc(Number(teamCount))||2));
- if(!Array.isArray(seats)||seats.length!==count)throw Error('房間席位與分隊資料不一致');
- const selected=seats.map(value=>Number(value));
- if(selected.some(value=>!Number.isInteger(value)||value<0||value>=teams))throw Error('房間隊伍編號無效');
- if(new Set(selected).size!==teams)throw Error('每一隊至少需要一台坦克');
- return selected;
+export function normalizeLocalRoomTeams(seats,settings){
+ const {assignments,error}=localRoomFormation(seats,settings);
+ if(error)throw Error(error);
+ return assignments;
+}
+
+/** Exchange whole team assignments without going through an overfull side. */
+export function swapLocalRoomTeams(seats,settings,first,second){
+ const assignments=normalizeLocalRoomTeams(seats,settings);
+ if(!assignments||!Number.isInteger(first)||!Number.isInteger(second)||
+    first<1||second<1||first>assignments.length||second>assignments.length||
+    assignments[first-1]===assignments[second-1])return null;
+ [assignments[first-1],assignments[second-1]]=[assignments[second-1],assignments[first-1]];
+ return assignments;
 }
 
 /** Tank type selections are seat-ordered, excluding the human in seat 1. */

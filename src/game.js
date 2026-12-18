@@ -41,7 +41,7 @@ import {setLocalStealthVisual} from './local-stealth-visual.js';
 import {battleIdentity,plateWorldScale,tankLabelOccluded} from './battle-nameplate.js';
 import {createProjectileAssetCache} from './projectile-visuals.js';
 import {createProjectileTrail,updateProjectileTrail,trailStyle,recordTrailPoint} from './projectile-trail.js';
-import {localRoomRoster,localRoomSummary} from './local-room.js';
+import {localRoomRoster,localRoomSummary,localRoomTeamName} from './local-room.js';
 import {createStudioReflection} from './tank-surface.js';
 import {placeFirstPersonModel} from './cockpit-framing.js';
 import {OnlineConnection} from './online.js';
@@ -94,7 +94,8 @@ function drawMapPreview(){
  }
  const mode=local?.mode??el('modeSelect').value;
  const isFlag=mode==='FLAG_HOLD';
- const spawnLegend=el('mapPreviewSpawnLegend');
+ const spawnLegend=el('mapPreviewSpawnLegend'),ownLegend=el('mapPreviewOwnLegend');
+ if(ownLegend)ownLegend.hidden=true;
  const quick=el('quickPracticeBots')?readQuickPractice():null;
  const size=local?.capacity??quick?.capacity??Number(el('roomCapacity').value);
  const teamCount=local?.teamCount??quick?.teamCount??Number(el('roomTeamCount').value);
@@ -115,6 +116,16 @@ function drawMapPreview(){
     ctx.fillStyle='#091923';ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText(String(mode==='FFA'?i+1:team+1),sx,sz);
    });
+   const own=local?seats.find(seat=>seat.id==='player'):null;
+   if(own&&ownLegend){
+    const sx=own.x*scale,sz=own.z*scale;
+    ctx.beginPath();ctx.moveTo(sx,sz-9);ctx.lineTo(sx+9,sz);ctx.lineTo(sx,sz+9);ctx.lineTo(sx-9,sz);ctx.closePath();
+    ctx.strokeStyle='#121923';ctx.lineWidth=3.5;ctx.stroke();
+    ctx.strokeStyle='#ffce65';ctx.lineWidth=1.7;ctx.stroke();
+    const side=own.x<WIDTH/3?'西側':own.x>WIDTH*2/3?'東側':'中間區域';
+    ownLegend.textContent='金色菱形：我的開局出生點 · 地圖'+side+(mode==='FFA'?'':' · '+localRoomTeamName(mode,own.team));
+    ownLegend.hidden=false;
+   }
   }catch{
    // Invalid room teams already disable Start; don't show a conflicting layout.
    spawnLegend.textContent='分隊尚未完成，暫不顯示開局出生點。';
@@ -127,7 +138,7 @@ function drawMapPreview(){
    ctx.beginPath();ctx.arc(x*scale,z*scale,4,0,Math.PI*2);ctx.fill();
   }
  }
- canvas.setAttribute('aria-describedby',[spawnLegend.id,...(isFlag?[flagLegend.id]:[])].join(' '));
+ canvas.setAttribute('aria-describedby',[spawnLegend.id,...(ownLegend&&!ownLegend.hidden?[ownLegend.id]:[]),...(isFlag?[flagLegend.id]:[])].join(' '));
  flagLegend.hidden=!isFlag;
  canvas.setAttribute('aria-label',isFlag?'地圖障礙、開局出生位置與旗幟可能出現的位置預覽':'地圖障礙與開局出生位置預覽');
  ctx.restore();

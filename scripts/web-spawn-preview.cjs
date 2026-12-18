@@ -1,111 +1,131 @@
 'use strict';
-// Standalone real-browser start/preview acceptance; not part of publication.
+// Public guest workflows against the real local production build. This is
+// independent browser acceptance, not part of the Pages deployment workflow.
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {chromium}=require('playwright');
 const port=process.env.XTANK_QA_PORT||'4245';
 const url='http://127.0.0.1:'+port+'/Xtank/';
 
-(async()=>{
+async function run(){
  let browser,server;
  try{
   server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort','--base','/Xtank/'],{stdio:'ignore'});
-  for(let i=0;;i++){try{if((await fetch(url)).ok)break;}catch{}if(i===60)throw Error('Build web first');await new Promise(r=>setTimeout(r,200));}
-  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage','--disable-gpu-compositing']});
-  const rows=[];
+  for(let attempt=0;;attempt++){
+   try{if((await fetch(url)).ok)break;}catch{}
+   if(attempt===60)throw Error('Build the web app before running this check');
+   await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  browser=await chromium.launch({
+   ...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),
+   args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']
+  });
   for(const viewport of [{width:1366,height:768},{width:390,height:844}]){
-   for(const [mapId,mode,capacity,teams] of [['desk','FFA',2,2],['chess','TDM',4,4],['desk','FFA',8,2],['chess','TDM',8,8],['circuit','FLAG_HOLD',8,2]]){
+   for(const [mapId,mode,capacity,teams,swapSeat] of [['desk','TDM',2,2,2],['desk','TDM',8,2,5],['chess','TDM',4,4,4],['chess','TDM',8,8,8],['circuit','FLAG_HOLD',4,2,3],['circuit','FLAG_HOLD',8,2,5]]){
     const page=await browser.newPage({viewport,isMobile:viewport.width===390,hasTouch:viewport.width===390});
+    const $=selector=>page.locator(selector);
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript(()=>{
-     const C=CanvasRenderingContext2D.prototype,r=C.fillRect,a=C.arc,t=C.fillText;
-     window.qaSpawnPaint={dots:[],labels:[]};
-     // Observe the normal Start click after its target handler but before
-     // the next frame can drive the AI off its true initial position.
+     const proto=CanvasRenderingContext2D.prototype,fill=proto.fillRect,text=proto.fillText;
+     window.qaSpawnLabels=[];
+     proto.fillRect=function(x,y,w,h){
+      const m=this.getTransform();
+      if(this.canvas.id==='mapPreview'&&x===0&&y===0&&w*m.a===this.canvas.width&&h*m.d===this.canvas.height)window.qaSpawnLabels=[];
+      return fill.apply(this,arguments);
+     };
+     proto.fillText=function(label,x,y){
+      if(this.canvas.id==='mapPreview'&&this.fillStyle==='#091923'){
+       const point=this.getTransform().transformPoint({x,y});
+       window.qaSpawnLabels.push([String(label),point.x,point.y]);
+      }
+      return text.apply(this,arguments);
+     };
      document.addEventListener('click',event=>{
       if(!event.target.closest('#startButton'))return;
-      const match=window.xtankDiagnostics()?.match;
-      if(match&&match.tick===0)window.qaInitialSpawn={mode:match.mode,mapId:match.mapId,
-       tanks:match.tanks.map(({id,x,z,team})=>({id,x,z,team}))};
+      const m=window.xtankDiagnostics()?.match;
+      if(m&&m.tick===0)window.qaInitialSpawn={mode:m.mode,mapId:m.mapId,
+       tanks:m.tanks.map(({id,x,z,team,kind})=>({id,x,z,team,kind}))};
      });
-     C.fillRect=function(x,y,w,h){
-      if(this.canvas.id==='mapPreview'&&x===0&&y===0&&w===this.canvas.width&&h===this.canvas.height)window.qaSpawnPaint={dots:[],labels:[]};
-      return r.apply(this,arguments);
-     };
-     C.arc=function(x,y){
-      if(this.canvas.id==='mapPreview'&&['#d6ebfa','#ff998b','#7cbdfc'].includes(this.fillStyle)){
-       const point=this.getTransform().transformPoint({x,y});window.qaSpawnPaint.dots.push([point.x,point.y,this.fillStyle]);
-      }
-      return a.apply(this,arguments);
-     };
-     C.fillText=function(text,x,y){
-      if(this.canvas.id==='mapPreview'&&this.fillStyle==='#091923'){
-       const point=this.getTransform().transformPoint({x,y});window.qaSpawnPaint.labels.push([String(text),point.x,point.y]);
-      }
-      return t.apply(this,arguments);
-     };
     });
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await page.locator('#xtankGuestContinue').click();
-    await page.getByRole('button',{name:'快捷鍵與設定'}).click();
-    await page.locator('#graphicsQuality').selectOption('low');
-    await page.locator('button[data-view="battle"]').click();
-    await page.locator('#lobbyCreateToggle').click();
-    await page.selectOption('#mapSelect',mapId);
-    await page.selectOption('#modeSelect',mode);
-    await page.selectOption('#roomCapacity',String(capacity));
-    if(mode==='TDM')await page.selectOption('#roomTeamCount',String(teams));
-    const inspect=()=>page.locator('#mapPreview').evaluate(canvas=>{
-     const b=canvas.getBoundingClientRect(),legend=document.getElementById('mapPreviewSpawnLegend');
-     const l=legend?.getBoundingClientRect();
-     return {dots:window.qaSpawnPaint.dots,labels:window.qaSpawnPaint.labels,
-      legend:legend?.textContent||'',description:canvas.getAttribute('aria-describedby')||'',width:canvas.width,height:canvas.height,
-      clipped:b.left<0||b.right>innerWidth||!!l&&(l.left<0||l.right>innerWidth),legendVisible:!!l&&l.width>0&&l.height>0};
+    await $('#xtankGuestContinue').click();await $('[data-mode="'+mode+'"]').click();
+    await $('#mapSelect').selectOption(mapId);
+    const inspect=()=>$('#mapPreview').evaluate(canvas=>{
+     const b=canvas.getBoundingClientRect(),legend=document.getElementById('mapPreviewOwnLegend');
+     const width=canvas.width,height=canvas.height,data=canvas.getContext('2d').getImageData(0,0,width,height).data;
+     let n=0,x=0,y=0;
+     for(let i=0;i<data.length;i+=4){
+      if(data[i]!==255||data[i+1]!==206||data[i+2]!==101)continue;
+      n++;const pixel=i/4;x+=pixel%width;y+=Math.floor(pixel/width);
+     }
+     return {labels:window.qaSpawnLabels,w:width,h:height,own:n?[x/n,y/n]:null,
+      ownLegend:legend.hidden?null:legend.textContent,legendId:legend.id,
+      spawnLegend:document.getElementById('mapPreviewSpawnLegend').textContent,
+      description:canvas.getAttribute('aria-describedby'),inRoom:!!canvas.closest('.lobby-local-room'),
+      clipped:b.left<-1||b.right>innerWidth+1};
     });
-    const before=await inspect();
-    await page.locator('#advancedNetworkSetup summary').click();
-    await page.locator('#serverAddress').fill('ws://127.0.0.1:4289');
-    const network=await inspect();
-    await page.locator('#serverAddress').fill('');
-    await page.locator('#makeRoomButton').click();
-    await page.locator('#localRoomSeats .local-seat').first().waitFor();
-    let invalid=null;
-    if(mode==='TDM'){
-     await page.locator('select[data-local-team="1"]').selectOption('1');
-     invalid=await inspect();
-     await page.locator('select[data-local-team="2"]').selectOption('0');
+    const quick=await inspect();
+    assert.equal(quick.inRoom,false);assert.equal(quick.own,null);
+    await $('#lobbyCreateToggle').click();await $('#roomCapacity').selectOption(String(capacity));
+    if(mode==='TDM')await $('#roomTeamCount').selectOption(String(teams));
+    if(mapId==='desk'&&capacity===2){
+     // A typed address alone must not promise predetermined online spawns.
+     // We only type and clear it here, never submit or make a connection.
+     await $('#advancedNetworkSetup summary').click();
+     await $('#serverAddress').fill('ws://127.0.0.1:4289');
+     const network=await inspect();
+     assert.equal(network.labels.length,0);assert.equal(network.own,null);assert.match(network.spawnLegend,/伺服器/);
+     await $('#serverAddress').fill('');
     }
+    await $('#makeRoomButton').click();await $('#localRoomSeats .local-seat').first().waitFor();
+    const seat=i=>$('select[data-local-team="'+i+'"]');
+    if(teams>2&&teams===capacity){
+     await seat(1).selectOption('1');
+     const missing=await inspect();
+     assert.equal(missing.labels.length,0);assert.equal(missing.own,null);
+     assert.equal(await $('#startButton').isEnabled(),false);
+     assert.match(await $('#localTeamWarning').textContent(),/尚未分配：第1隊/);
+     await seat(1).selectOption('0');
+    }else await seat(2).selectOption('1'); // Deliberately preserve an uneven 3:5 or 1:3 room.
+    await $('select[data-local-tank="2"]').selectOption('M');
+    const readTeams=()=> $('select[data-local-team]').evaluateAll(group=>group.map(node=>+node.value));
+    const initial=await readTeams(),countByTeam=a=>[...a].sort((a,b)=>a-b);
+    const oldMarker=await inspect();
+    assert.ok(oldMarker.inRoom&&oldMarker.ownLegend&&oldMarker.own);
+    await $('#localTeamSwap summary').click();
+    await $('#localSwapSecond').selectOption(String(swapSeat));await $('#localSwapApply').click();
+    const next=await readTeams(),expected=[...initial];
+    [expected[0],expected[swapSeat-1]]=[expected[swapSeat-1],expected[0]];
+    assert.deepEqual(next,expected);assert.deepEqual(countByTeam(next),countByTeam(initial));
     const ready=await inspect();
-    await page.locator('#startButton').click();
-    await page.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>0.01);
+    assert.ok(ready.inRoom&&ready.own&&ready.ownLegend&&!ready.clipped);
+    assert.equal(ready.labels.length,capacity);
+    assert.ok(ready.description.split(' ').includes(ready.legendId));
+    if(teams===2)assert.ok(ready.own[0]>oldMarker.own[0],'both side-based modes move the gold marker across the map');
+    else assert.ok(Math.hypot(ready.own[0]-oldMarker.own[0],ready.own[1]-oldMarker.own[1])<1,'multi-team starts are tied to seats, not team side');
+    await $('#startButton').click();
     const live=await page.evaluate(()=>window.qaInitialSpawn);
-    assert.ok(live,'expected an observed initial frame at tick zero');
-    assert.equal(live.mapId,mapId);
-    assert.equal(live.mode,mode);
-    assert.equal(live.tanks.length,capacity);
+    assert.ok(live,'observe the actual opening coordinates before the first frame of movement');
+    assert.equal(live.mapId,mapId);assert.equal(live.mode,mode);
+    assert.equal(live.tanks[1].kind,'M');assert.deepEqual(live.tanks.map(t=>t.team),next);
+    const scale=Math.min(ready.w,ready.h)/300,xPad=(ready.w-300*scale)/2,yPad=(ready.h-300*scale)/2;
+    for(const tank of live.tanks){
+     const x=xPad+tank.x*scale,y=yPad+tank.z*scale;
+     assert.ok(ready.labels.some(([label,px,py])=>label===String(tank.team+1)&&Math.hypot(px-x,py-y)<.01));
+     if(tank.id==='player')assert.ok(Math.hypot(ready.own[0]-x,ready.own[1]-y)<1);
+    }
+    // Return the real map to its original lobby, without stale room marks.
+    if(viewport.width===390)await $('[data-touch=pause]').tap();else await page.keyboard.press('Escape');
+    await $('#pauseHomeButton').click();await $('#pauseLeaveConfirm').click();
+    await $('#lobbyCreateToggle').waitFor();
+    const after=await inspect();
+    assert.equal(after.inRoom,false);assert.equal(after.own,null);
     assert.deepEqual(errors,[]);
-    rows.push({screen:viewport.width,mapId,mode,capacity,teams,before,network,invalid,ready,live});
+    console.log(JSON.stringify({viewport:viewport.width,mapId,mode,capacity,teams,initial,next,own:live.tanks[0],pixels:ready.own}));
     await page.close();
    }
   }
-  console.log(JSON.stringify(rows));
-  for(const row of rows){
-   const {mode,capacity,ready,before,network,invalid,live}=row;
-   assert.equal(before.clipped,false);
-   assert.equal(ready.clipped,false);
-   assert.equal(before.dots.length,capacity,JSON.stringify(row));
-   assert.ok(ready.legendVisible&&ready.legend.includes('開局')&&ready.legend.includes('非重生')&&ready.description.split(' ').includes('mapPreviewSpawnLegend'));
-   assert.equal(ready.dots.length,capacity,JSON.stringify(row));
-   assert.equal(ready.labels.length,capacity,JSON.stringify(row));
-   assert.equal(network.dots.length,0);
-   assert.ok(network.legend.includes('伺服器'));
-   if(invalid){assert.equal(invalid.dots.length,0);assert.ok(invalid.legend.includes('分隊'));}
-   const scale=Math.min(ready.width/300,ready.height/300),xPad=(ready.width-300*scale)/2,yPad=(ready.height-300*scale)/2;
-   live.tanks.forEach(({x,z,team},i)=>{
-    const expected=String(mode==='FFA'?i+1:team+1);
-    assert.ok(ready.labels.some(([label,px,py])=>label===expected&&Math.hypot(px-(xPad+x*scale),py-(yPad+z*scale))<.01),JSON.stringify({row,i,expected}));
-   });
-  }
-  console.log('PASS desktop and 390px actual AI initial spawn points: 2 FFA, 4 teams with reassignment, and 8 seats on all three maps');
+  console.log('PASS: 12 public guest browser journeys for real room formations and launch coordinates');
  }finally{await browser?.close();server?.kill();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

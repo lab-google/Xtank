@@ -1,6 +1,6 @@
 import './lobby-ui.css';
 import './classic-ui.css';
-import {getLocalRoomSettings,localRoomRoster,localRoomSummary,normalizeLocalRoomTeams,setLocalRoomSettings,LOCAL_TANK_KINDS} from './local-room.js';
+import {getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,localRoomTeamName,setLocalRoomSettings,swapLocalRoomTeams,LOCAL_TANK_KINDS} from './local-room.js';
 import {MAPS} from './simulation.js';
 const $=s=>document.querySelector(s);
 const qa=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('qa_guest')==='1';
@@ -27,13 +27,65 @@ if(!qa){
  serverField.addEventListener('input',updateLobbyConnectivity);
  serverField.addEventListener('change',updateLobbyConnectivity);
  updateLobbyConnectivity();
- const syncQuick=()=>{quickStart.disabled=start.disabled||!room.hidden||!localRoom.hidden;quickActions.hidden=!room.hidden||!localRoom.hidden;pickers.hidden=!room.hidden||!localRoom.hidden;modes.hidden=!room.hidden||!localRoom.hidden;};
+ // Move the same schematic, not a second canvas with a competing source of
+ // map settings. A room draft always draws the real room, never Quick Start.
+ const mapPreview=$('#mapPreview').closest('.map-preview'),mapAnchor=document.createComment('lobby map position');
+ const roomMap=$('#localRoomMap');mapPreview.before(mapAnchor);
+ const syncQuick=()=>{
+  quickStart.disabled=start.disabled||!room.hidden||!localRoom.hidden;
+  quickActions.hidden=!room.hidden||!localRoom.hidden;pickers.hidden=!room.hidden||!localRoom.hidden;modes.hidden=!room.hidden||!localRoom.hidden;
+  if(localRoom.hidden&&mapPreview.previousSibling!==mapAnchor)mapAnchor.after(mapPreview);
+  if(!localRoom.hidden&&mapPreview.parentNode!==roomMap)roomMap.append(mapPreview);
+ };
  const watchQuick=new MutationObserver(syncQuick);for(const node of [start,room,localRoom])watchQuick.observe(node,{attributes:true,attributeFilter:['hidden','disabled']});syncQuick();
  const chatSend=chat.querySelector('#globalChatSend'),chatInput=chat.querySelector('#globalChatInput');
  const syncChatInput=()=>{chatInput.disabled=chatSend.disabled;chatInput.placeholder=chatSend.disabled?'連線後才能聊天':'輸入大廳訊息';};new MutationObserver(syncChatInput).observe(chatSend,{attributes:true,attributeFilter:['disabled']});syncChatInput();
  const localEditor=$('#localRoomEdit'),editorFields=localEditor.querySelector('.network-grid');
  const editorForm=localEditor.querySelector('form'),editorSummary=localEditor.querySelector('summary');
  const settingWarning=$('#localSettingWarning'),badSettings=$('#localRoomBadSettings');
+ const teamPlanner=$('#localTeamPlanner'),teamCapacity=$('#localTeamCapacity'),teamWarning=$('#localTeamWarning');
+ const swapPanel=$('#localTeamSwap'),swapFirst=$('#localSwapFirst'),swapSecond=$('#localSwapSecond');
+ const swapApply=$('#localSwapApply'),swapMessage=$('#localSwapMessage');
+ const teamSelectors=()=>[...localRoom.querySelectorAll('select[data-local-team]')];
+ const draftTeams=()=>teamSelectors().map(select=>select.value);
+ function updateSwapControls(formation){
+  const teams=formation?.assignments;
+  const first=Number(swapFirst.value),second=Number(swapSecond.value);
+  for(const opt of swapSecond.options){
+   const seat=Number(opt.value);
+   opt.disabled=!!teams&&seat>0&&first>0&&teams[seat-1]===teams[first-1];
+  }
+  if(swapSecond.selectedOptions[0]?.disabled)swapSecond.value='';
+  swapApply.disabled=!(teams&&first>0&&second>0&&teams[first-1]!==teams[second-1]);
+ }
+ function resetSwap(roster=[]){
+  for(const select of [swapFirst,swapSecond]){
+   const placeholder=new Option('選擇席位','');
+   select.replaceChildren(placeholder,...roster.map(seat=>new Option('第 '+seat.seat+' 席'+(seat.isHuman?'（你）':' · '+seat.name),String(seat.seat))));
+  }
+  if(roster.length)swapFirst.value='1';
+  swapPanel.open=false;swapMessage.textContent='';swapApply.disabled=true;
+ }
+ swapFirst.addEventListener('change',refreshSwap);
+ swapSecond.addEventListener('change',refreshSwap);
+ function refreshSwap(){
+  swapMessage.textContent='';
+  const settings=getLocalRoomSettings(localRoom);
+  updateSwapControls(settings?localRoomFormation(draftTeams(),settings):null);
+ }
+ swapApply.onclick=()=>{
+  const settings=getLocalRoomSettings(localRoom);
+  if(!settings||localRoom.hidden||swapApply.disabled)return;
+  const first=Number(swapFirst.value),second=Number(swapSecond.value);
+  const assignments=swapLocalRoomTeams(draftTeams(),settings,first,second);
+  if(!assignments)return;
+  teamSelectors().forEach((select,i)=>{select.value=String(assignments[i]);});
+  refreshLocalRoom();
+  swapMessage.textContent='已交換第 '+first+' 席和第 '+second+' 席的隊伍，坦克選擇未改變。';
+  // Refresh the shared tactical map only after both seats are coherent.
+  document.dispatchEvent(new Event('xtank-local-room-layout'));
+ };
+
  // The editor shares labels/options/limits with the existing controls, but
  // never changes those inputs: they also supply LAN/default room settings.
  const fieldSpecs=[
@@ -59,7 +111,7 @@ if(!qa){
   }
   return '';
  };
- const closeLocalRoomSettings=()=>{localEditor.open=false;setLocalRoomSettings(localRoom,null);};
+ const closeLocalRoomSettings=()=>{localEditor.open=false;resetSwap();$('#localRoomMapPanel').open=true;setLocalRoomSettings(localRoom,null);};
  new MutationObserver(()=>{
   if(!localRoom.hidden||!getLocalRoomSettings(localRoom))return;
   closeLocalRoomSettings();document.dispatchEvent(new Event('xtank-local-room-layout'));
@@ -113,7 +165,8 @@ if(!qa){
  const colors=document.createElement('div');colors.className='local-team-colors';colors.setAttribute('aria-label','隊伍顏色');
   const defaults=['#ff514e','#4da8ff','#33d17a','#ffcb47','#bc82ff','#42d9e8','#ff79b7','#b1ce56'];
   if(mode!=='FFA')for(let i=0;i<teamLimit;i++){const label=document.createElement('label');label.textContent='第 '+(i+1)+' 隊 ';const input=document.createElement('input');input.type='color';input.value=defaults[i];input.dataset.teamColor=String(i);input.addEventListener('input',()=>{const current=getLocalRoomSettings(localRoom);if(current)setLocalRoomSettings(localRoom,{...current,teamColors:[...colors.querySelectorAll('input')].map(c=>c.value)});});label.append(input);colors.append(label);}
-  $('#localRoomSeats').replaceChildren(colors,...localRoomRoster(settings).map(seat=>{
+  const roster=localRoomRoster(settings);resetSwap(mode==='FFA'?[]:roster);
+  $('#localRoomSeats').replaceChildren(colors,...roster.map(seat=>{
   const row=document.createElement('div');row.className='local-seat';
   const name=document.createElement('strong');name.textContent=seat.isHuman?seat.name+'（你） · '+seat.tankKind+'-TANK':seat.name;
   row.append(name);
@@ -130,13 +183,12 @@ if(!qa){
   select.setAttribute('aria-label','第 '+seat.seat+' 席隊伍');
   for(let index=0;index<teamLimit;index++){
    const opt=document.createElement('option');opt.value=String(index);
-   opt.textContent=mode==='FLAG_HOLD'?(index===0?'紅隊':'藍隊'):'第 '+(index+1)+' 隊';
+   opt.textContent=localRoomTeamName(mode,index);
    select.append(opt);
   }
   select.value=String(seat.team);label.append(select);row.append(label);
   return row;
  }));
- const warning=$('#localTeamWarning');
  refreshLocalRoom=()=>{
   const selected=getLocalRoomSettings(localRoom);
   if(!selected)return;
@@ -145,14 +197,23 @@ if(!qa){
   $('#localRoomInfo').textContent=selected.roomName+' · '+(invalid?'調整設定後即可開戰':localRoomSummary({
    ...selected,mapName:MAPS[selected.mapId]?.name||'戰場'
   })+' · '+(selected.ruleClass==='standard'?'標準競技房':'經典成長房'));
-  let invalidTeams=false;
-  try{
-   normalizeLocalRoomTeams([...localRoom.querySelectorAll('select[data-local-team]')].map(s=>s.value),selected);
-   warning.textContent=mode==='FFA'?'':'分隊完成；開戰後按此分配實際出戰。';
-  }catch(error){invalidTeams=true;warning.textContent=error.message;}
-  start.disabled=Boolean(invalid)||invalidTeams||localEditor.open||!$('#startupWarning').hidden;
+  const formation=localRoomFormation(draftTeams(),selected);
+  teamPlanner.hidden=false;
+  teamCapacity.hidden=mode==='FFA';swapPanel.hidden=mode==='FFA';teamWarning.hidden=mode==='FFA';
+  teamCapacity.replaceChildren(...formation.rows.map(row=>{
+   const li=document.createElement('li');li.dataset.team=row.team;
+   if(row.own)li.dataset.ownTeam='';
+   if(!row.count)li.dataset.teamIssue='';
+   const title=document.createElement('strong');title.textContent=row.name+(row.own?'（我方）':'');
+   const count=document.createElement('span');count.textContent=row.count+' 台';
+   li.append(title,count);return li;
+  }));
+  teamWarning.textContent=formation.error||'分隊完成；開戰會套用這份佈陣。';
+  teamWarning.classList.toggle('has-issue',Boolean(formation.error));
+  updateSwapControls(formation);
+  start.disabled=Boolean(invalid||formation.error)||localEditor.open||!$('#startupWarning').hidden;
  };
- localRoom.querySelectorAll('select[data-local-team]').forEach(s=>s.addEventListener('change',refreshLocalRoom));
+ teamSelectors().forEach(select=>select.addEventListener('change',()=>{swapMessage.textContent='';refreshLocalRoom();}));
  refreshLocalRoom();create.hidden=true;localRoom.hidden=false;document.dispatchEvent(new Event('xtank-local-room-layout'));localRoom.scrollIntoView({block:'nearest'});},true);
  new MutationObserver(()=>{if(!room.hidden){create.hidden=true;leaveLocalRoom();room.scrollIntoView({block:'nearest'});}}).observe(room,{attributes:true,attributeFilter:['hidden']});
  const syncIdentity=()=>{

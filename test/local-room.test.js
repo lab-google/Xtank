@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getLocalRoomSettings,localRoomRoster,localRoomSummary,setLocalRoomSettings} from '../src/local-room.js';
+import {getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,setLocalRoomSettings,swapLocalRoomTeams} from '../src/local-room.js';
 
 test('committed offline room options are immutable and scoped to that room panel',()=>{
  const panel={},nextPanel={};
@@ -114,4 +114,48 @@ test('FFA AI selection also controls all real computer vehicles',async()=>{
  const {Game}=await import('../src/simulation.js');
  const sim=new Game({mode:'FFA',size:4,selectedTank:'O',botKinds:['S','H','D']});
  assert.deepEqual(sim.tanks.map(t=>t.kind),['O','S','H','D']);
+});
+
+
+test('uneven 3:5 and 1:7 lineups use real legal spawn pools in TDM and flag',async()=>{
+ const {Game,WIDTH}=await import('../src/simulation.js');
+ for(const mode of ['TDM','FLAG_HOLD'])for(const left of [1,3,7]){
+  const roles=[1,...Array(left).fill(0),...Array(7-left).fill(1)];
+  const settings={mode,capacity:8,teamCount:2};
+  const plan=localRoomFormation(roles,settings);
+  assert.equal(plan.error,'');
+  assert.deepEqual(plan.rows.map(row=>[row.count,row.own]),[[left,false],[8-left,true]]);
+  const game=new Game({mode,size:8,teamAssignments:plan.assignments});
+  assert.deepEqual(game.tanks.map(t=>t.team),roles);
+  assert.ok(game.tanks.every(t=>(t.x>WIDTH/2)===(t.team===1)));
+  assert.equal(new Set(game.tanks.map(t=>t.x+' '+t.z)).size,8);
+ }
+});
+
+test('one explicit swap changes just those assignments and keeps an uneven formation and tank models',async()=>{
+ const {Game}=await import('../src/simulation.js');
+ const roles=[0,1,0,0,1,1,1,1],original=[...roles];
+ const settings={mode:'TDM',capacity:8,teamCount:2};
+ const next=swapLocalRoomTeams(roles,settings,1,5);
+ assert.deepEqual(next,[1,1,0,0,0,1,1,1]);assert.deepEqual(roles,original);
+ assert.deepEqual(localRoomFormation(next,settings).rows.map(row=>row.count),[3,5]);
+ const botKinds=['M','R','S','O','A','H','D'];
+ const make=(teamAssignments)=>new Game({mode:'TDM',size:8,teamAssignments,botKinds});
+ const start=make(roles),finish=make(next);
+ assert.deepEqual(start.tanks.map(t=>t.kind),finish.tanks.map(t=>t.kind));
+ assert.notEqual(start.tanks[0].x,finish.tanks[0].x);
+ assert.equal(swapLocalRoomTeams(roles,settings,1,3),null);
+ assert.equal(swapLocalRoomTeams(roles,settings,1,9),null);
+});
+
+test('all 8 team IDs survive a swap and incomplete rooms explain the exact missing choice',()=>{
+ const eight={capacity:8,mode:'TDM',teamCount:8};
+ const roles=[0,1,2,3,4,5,6,7],next=swapLocalRoomTeams(roles,eight,1,8);
+ assert.deepEqual(next,[7,1,2,3,4,5,6,0]);
+ assert.equal(localRoomFormation(next,eight).rows.find(row=>row.own).team,7);
+ assert.match(localRoomFormation([0,1,2,3,4,5,6,6],eight).error,/尚未分配：第8隊/);
+ assert.match(localRoomFormation([0,1,2,3,' ',5,6,7],eight).error,/第 5 席分配隊伍/);
+ assert.match(localRoomFormation([0,1,2,3,4,5,6,99],eight).error,/第 8 席.*無效/);
+ assert.match(localRoomFormation([0,0,0,0],{mode:'FLAG_HOLD',capacity:4}).error,/尚未分配：藍隊/);
+ assert.deepEqual(localRoomFormation(null,{mode:'FFA'}),{rows:[],assignments:null,error:''});
 });

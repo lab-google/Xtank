@@ -250,3 +250,25 @@
  #startMenu .lobby-mode-grid{grid-template-columns:1fr}
  #startMenu .lobby-quick{padding:12px}
 }
+
+/* Team drafts and the real initial layout use the same seat constraints. */
+.local-team-planner{margin:14px 0;padding:12px;border:1px solid #666b73;border-radius:5px;background:#191c21}
+.local-team-planner h3{margin:0 0 8px;color:#f4f7fa;font-size:16px}
+#localTeamCapacity{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr));gap:6px;list-style:none;margin:0;padding:0}
+#localTeamCapacity li{padding:6px 8px;border:1px solid #626a75;border-radius:4px;background:#272d35;color:#e4ebf5;font-size:13px;line-height:1.5}
+#localTeamCapacity li span{display:block}
+#localTeamCapacity li[data-own-team]{border-color:#e6bd60}
+#localTeamCapacity li[data-team-issue],#localTeamWarning.has-issue{color:#ffcbbd;border-color:#c27961}
+#localTeamWarning{margin:8px 0;font-size:13px}
+#localTeamSwap summary{cursor:pointer;color:#ffdb88;font-weight:700}
+#localTeamSwap p{margin:6px 0;color:#d4dce7;font-size:13px}
+#localTeamSwap p:empty{display:none}
+.local-swap-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:8px}
+.local-swap-fields label,.local-swap-fields select{display:block;width:100%;min-width:0}
+.local-swap-fields select{margin-top:4px}
+.local-swap-fields button{min-height:42px}
+@media(max-width:540px){.local-swap-fields button{grid-column:1/-1}}
+#localRoomMapPanel{margin-top:10px}
+#localRoomMapPanel summary{cursor:pointer;color:#ffdb88;font-weight:700}
+#localRoomMap .map-preview{margin:7px 0 0}
+#localRoomMap #mapPreviewOwnLegend:not([hidden]){color:#ffdb88}
