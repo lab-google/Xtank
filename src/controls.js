@@ -26,3 +26,15 @@ export function normalizeBindings(raw){
 export function loadBindings(storage,playerId=null){try{return normalizeBindings(JSON.parse(storage.getItem(bindingKey(playerId))||'null'))}catch{return {...DEFAULT_BINDINGS}}}
 export function saveBindings(storage,bindings,playerId=null){storage.setItem(bindingKey(playerId),JSON.stringify(normalizeBindings(bindings)))}
 export function displayCode(code){if(code==='WheelUp')return '滑鼠滾輪上';if(code==='WheelDown')return '滑鼠滾輪下';if(code==='Space')return '空白鍵';if(code==='ControlLeft')return 'Ctrl（左）';if(code==='ControlRight')return 'Ctrl（右）';if(code==='Escape')return 'Esc';if(code.startsWith('Key'))return code.slice(3);if(code.startsWith('Digit'))return code.slice(5);return {ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}[code]||code}
+
+
+// The simulation accepts one toggle bit per sample. Two intentional edges
+// before that sample cancel each other; a sticky true would swallow "off".
+export function createToggleLatch(){
+ let odd=false;
+ return {
+  press(){odd=!odd;},
+  consume(){const toggle=odd;odd=false;return toggle;},
+  clear(){odd=false;}
+ };
+}

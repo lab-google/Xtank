@@ -31,7 +31,7 @@ import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
 import {FLAG_CAPTURE_RADIUS,FLAG_RADAR_LABEL,flagHomeBase,flagHomeGuidance,drawFlagHomeMarker} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
-import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode} from './controls.js';
+import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch} from './controls.js';
 import * as THREE from 'three';
 import './style.css';
 import {equipmentIcon} from './equipment-icon.js';
@@ -550,7 +550,8 @@ window.addEventListener('wheel',event=>{
  if(code===bindings.zoomIn||code===bindings.zoomOut){event.preventDefault();adjustCameraZoom(code===bindings.zoomIn?-1:1);}
 },{passive:false,capture:true});
 renderBindings();
-let mouseFireHeld=false,fireHeld=false, fireQueued=false, itemQueue=0, abilityQueue=false, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
+const abilityInput=createToggleLatch();
+let mouseFireHeld=false,fireHeld=false, fireQueued=false, itemQueue=0, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
 const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includes(code)&&['Space','ControlLeft'].includes(bindings.fire)&&!Object.entries(bindings).some(([a,k])=>a!=='fire'&&k===code));
 const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
 const useSelectedItem=()=>{if(match&&!paused&&!resultShown&&selectedItem<=7)itemQueue=selectedItem;};
@@ -584,7 +585,7 @@ function closeTouchWeaponPicker(restoreFocus=false){
 }
 function clearBattleInput(){
  closeTouchWeaponPicker();
- keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityQueue=false;touchLook.reset();
+ keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();touchLook.reset();
  document.querySelectorAll('[data-touch].pressed').forEach(button=>button.classList.remove('pressed'));
 }
 function setBattlePaused(value){
@@ -858,7 +859,7 @@ function start({quickPractice=false,repeatQuick=null}={}){
     cameraMode=3;needsSpawnAim=false;
     fpsYaw=headingToward(match.tanks[0].x,match.tanks[0].z,WIDTH/2,DEPTH*.36);
     refreshFirstPersonModel(match.tanks[0].kind);showCameraMode();
-   resultShown=false;accum=0;keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityQueue=false;selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
+   resultShown=false;accum=0;keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
     el('startMenu').hidden=true;el('resultMenu').hidden=true;el('hud').hidden=false;el('pauseBadge').hidden=true;
     camera.position.set(match.tanks[0].x,1.2,match.tanks[0].z+.8);cameraTarget.set(match.tanks[0].x,1.2,match.tanks[0].z-15);
     viewUpdate(0);renderer.render(scene,camera);
@@ -1210,13 +1211,14 @@ function tick(dt){
     networkAccumulator+=dt;
     if(networkAccumulator>=.05){
       networkAccumulator=0;
+      const ability=abilityInput.consume();
       online.send({type:'INPUT',seq:++networkSeq,dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:!paused&&(fireHeld||fireQueued),
-        weapon:weaponKeys[selectedWeapon],item:paused?0:itemQueue,ability:!paused&&abilityQueue});
-      itemQueue=0;abilityQueue=false;fireQueued=false;
+        weapon:weaponKeys[selectedWeapon],item:paused?0:itemQueue,ability:!paused&&ability});
+      itemQueue=0;fireQueued=false;
     }
   }else{
-    const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:fireHeld||fireQueued,item:itemQueue,ability:abilityQueue});
-    itemQueue=0;abilityQueue=false;fireQueued=false;sampleProjectilePaths(performance.now());handleEvents(events);
+    const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:fireHeld||fireQueued,item:itemQueue,ability:abilityInput.consume()});
+    itemQueue=0;fireQueued=false;sampleProjectilePaths(performance.now());handleEvents(events);
     if(match.ended)showResult();
   }
 }
@@ -1630,7 +1632,7 @@ function onlineMessage(msg){
  if(msg.type==='ROUND_ABORTED'){
   paused=true;resultShown=false;match=null;networkSlot=null;
   officialRound=false;roundSettlementSaved=false;
-  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityQueue=false;
+  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();
   el('hud').hidden=true;el('battleChat').hidden=true;
   el('resultMenu').hidden=true;el('startMenu').hidden=false;
   el('networkLobby').hidden=false;el('pauseBadge').hidden=true;
@@ -1786,7 +1788,7 @@ function onlineMessage(msg){
   match.tanks=[];match.projectiles=[];
   match.mode=msg.mode||match.mode;
   paused=false;resultShown=false;accum=0;
-  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityQueue=false;
+  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();
   selectedWeapon=officialWeaponAllowlist?Math.max(0,weaponKeys.findIndex(k=>officialWeaponAllowlist.has(k))):0;selectedItem=1;
   el('hudCollisionUpgrade').hidden=true;
   el('startMenu').hidden=true;el('resultMenu').hidden=true;el('hud').hidden=false;
@@ -1930,7 +1932,7 @@ el('hostServerButton').addEventListener('click',async()=>{
  }catch(e){onlineStatus('無法啟動：'+e.message);}
 });
 for(const id of ['hudAbilityButton','touchAbilityButton'])el(id)?.addEventListener('click',event=>{
- if(match&&!paused&&!resultShown&&!spectating&&!event.currentTarget.disabled)abilityQueue=true;
+ if(match&&!paused&&!resultShown&&!spectating&&!event.currentTarget.disabled)abilityInput.press();
 });
 function selectBattleWeapon(index){
  const key=weaponKeys[index],pilot=match?.tanks[0];
@@ -2012,7 +2014,7 @@ window.addEventListener('keydown',e=>{
   }
   for(let index=1;index<=7;index++)if(e.code===bindings['item'+index])selectedItem=index;
   if(e.code===bindings.useItem&&!e.repeat)useSelectedItem();
-  if(e.code===bindings.ability)abilityQueue=true;
+  if(e.code===bindings.ability)abilityInput.press();
   if(fireKey(e.code)){fireHeld=true;fireQueued=true;}
 });
 window.addEventListener('keyup',e=>{keyboard.delete(e.code);if(fireKey(e.code))fireHeld=mouseFireHeld||[...keyboard].some(fireKey);});
