@@ -39,7 +39,7 @@ const modes=['FFA','TDM','FLAG_HOLD'],maps=['desk','chess','circuit','seoul','ra
     await page.keyboard.down('Control');
     try{await page.waitForFunction(()=>window.xtankDiagnostics()?.events.some(e=>e.type==='fire'&&e.owner==='player'),null,{timeout:30000})}finally{await page.keyboard.up('Control')}
     await page.screenshot({path:'matrix-results/'+id+'.png',timeout:60000,animations:'disabled'});
-    await page.keyboard.press('Escape');await page.locator('#pauseHomeButton').click();await page.locator('#startButton').waitFor({state:'visible'});
+    await page.keyboard.press('Escape');await page.locator('#pauseHomeButton').click();await page.locator('#pauseLeaveConfirm').click();await page.locator('#startButton').waitFor({state:'visible'});
     if(errors.length)throw Error(errors.join(' | '));
     results.push({id,mode,map,tank,status:'PASS',scope:'start / move / player fire / return; not natural match end'});console.log('PASS',id);
    }catch(error){results.push({id,mode,map,tank,status:'FAIL',error:String(error)});console.error('FAIL',id,String(error));try{await page.screenshot({path:'matrix-results/'+id+'-failure.png',timeout:5000})}catch{}}

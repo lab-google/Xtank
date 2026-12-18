@@ -1858,6 +1858,8 @@ for(const id of ['hudAbilityButton','touchAbilityButton'])el(id)?.addEventListen
  if(match&&!paused&&!resultShown&&!spectating&&!event.currentTarget.disabled)abilityQueue=true;
 });
 window.addEventListener('keydown',e=>{
+  // A native dialog owns its Escape and submit keys while it is open.
+  if(el('pauseLeaveDialog').open)return;
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
   // Focused battle buttons keep native Space/Enter activation rather than firing.
   if(['Space','Enter','NumpadEnter'].includes(e.code)&&e.target instanceof HTMLElement&&
@@ -2053,6 +2055,8 @@ Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.strin
 // Move the existing preferences panel, leaving anchors at its live lobby
 // location. The same controls, storage and listeners serve both screens.
 const pauseSettings=el('pauseSettings'),settingsHome=[];
+const pauseLeaveDialog=el('pauseLeaveDialog'),pauseHomeButton=el('pauseHomeButton');
+let leaveRequestedFor=null;
 const keySettings=el('controlsEditor').closest('.control-settings');
 let lobbyKeySettingsExpanded;
 function restoreLobbySettings(){
@@ -2076,13 +2080,29 @@ pauseSettings.addEventListener('toggle',()=>{
 // Match exit, round end and network transitions already all hide the menu.
 new MutationObserver(()=>{
  if(el('pauseBadge').hidden){
+  if(pauseLeaveDialog.open)pauseLeaveDialog.close();
   pauseSettings.open=false;
   restoreLobbySettings();
  }
 }).observe(el('pauseBadge'),{attributes:true,attributeFilter:['hidden']});
 
 el('resumeButton').addEventListener('click',()=>setBattlePaused(false));
-el('pauseHomeButton').addEventListener('click',goHome);
+pauseHomeButton.addEventListener('click',()=>{
+ if(!match||resultShown||!paused||pauseLeaveDialog.open)return;
+ if(waitingForBinding){waitingForBinding=null;renderBindings();}
+ leaveRequestedFor=match;
+ pauseLeaveDialog.returnValue='';
+ pauseLeaveDialog.showModal();
+});
+pauseLeaveDialog.addEventListener('close',()=>{
+ if(pauseLeaveDialog.open)return;
+ const requestedMatch=leaveRequestedFor;leaveRequestedFor=null;
+ // A round result or disconnect can supersede the prompt, particularly
+ // online. A stale close action must never discard a newer match.
+ if(!requestedMatch||match!==requestedMatch||resultShown||el('pauseBadge').hidden)return;
+ if(pauseLeaveDialog.returnValue==='leave')goHome();
+ else pauseHomeButton.focus({preventScroll:true});
+});
 
 let lobbyChatTimer=null,lobbyChatBusy=false,chatGeneration=0;
 const globalStatus=t=>{el('globalChatStatus').textContent=t;};

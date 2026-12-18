@@ -48,7 +48,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   await desktop.keyboard.press('Control');
   await desktop.waitForFunction(()=>window.xtankDiagnostics().events.some(e=>e.type==='fire'&&e.owner==='player'&&e.weapon==='death_knight'));
 
-  await desktop.keyboard.press('Escape');await desktop.locator('#pauseHomeButton').click();
+  await desktop.keyboard.press('Escape');await desktop.locator('#pauseHomeButton').click();await desktop.locator('#pauseLeaveConfirm').click();
   await desktop.locator('#hubShopButton').click();
   const shop=desktop.locator('#xtankGuestShop'),cards=shop.locator('.xtank-card-grid article');
   await shop.waitFor();

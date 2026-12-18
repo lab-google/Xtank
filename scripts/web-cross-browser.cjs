@@ -73,7 +73,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     await page.screenshot({path:output+'/'+engine+'-battle.png',timeout:60000});
     await page.keyboard.press('Escape');
     await page.locator('#pauseHomeButton').waitFor({state:'visible',timeout:20000});
-    await page.locator('#pauseHomeButton').click();
+    await page.locator('#pauseHomeButton').click();await page.locator('#pauseLeaveConfirm').click();
     await page.locator('#startButton').waitFor({state:'visible',timeout:20000});
     check('escape-and-return');
     response=await page.reload({waitUntil:'domcontentloaded',timeout:60000});

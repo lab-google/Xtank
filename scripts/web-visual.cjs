@@ -24,7 +24,7 @@ async function leaveBattle(page){
   await page.locator('#returnButton').click();
  }else{
   if(!await page.locator('#pauseBadge').isVisible())await page.keyboard.press('p');
-  await page.locator('#pauseHomeButton').click();
+  await page.locator('#pauseHomeButton').click();await page.locator('#pauseLeaveConfirm').click();
  }
  await page.waitForFunction(()=>{
   const state=window.xtankDiagnostics?.();
