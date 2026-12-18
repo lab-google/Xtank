@@ -61,6 +61,13 @@ const classicLobbyMapPalette={
 function readQuickPractice(){
  return quickPracticeRules(el('quickPracticeBots')?.value,el('quickPracticeMinutes')?.value);
 }
+function selectedLocalRoomTeams(){
+ const room=document.querySelector('.lobby-local-room:not([hidden])');
+ const local=room?getLocalRoomSettings(room):null;
+ if(!local||local.mode==='FFA')return null;
+ const selectors=[...room.querySelectorAll('select[data-local-team]')];
+ return normalizeLocalRoomTeams(selectors.map(select=>select.value),local);
+}
 function drawMapPreview(){
  const room=document.querySelector('.lobby-local-room'),local=room&&!room.hidden?getLocalRoomSettings(room):null;
  const canvas=el('mapPreview'),id=local?.mapId??el('mapSelect')?.value??'desk';
@@ -150,6 +157,9 @@ el('serverAddress')?.addEventListener('input',drawMapPreview);
 document.addEventListener('change',event=>{if(event.target.matches('select[data-local-team]'))drawMapPreview();});
 document.addEventListener('xtank-local-room-layout',drawMapPreview);
 drawMapPreview();
+// Keep the account, 2D map and lobby usable even if this independent engine
+// cannot start. A thrown renderer error otherwise aborts the bundled entries.
+function startBattleEngine(){
 const viewport = el('viewport');
 const scene = new THREE.Scene();
 const tankStudioReflection=createStudioReflection();
@@ -162,17 +172,20 @@ camera.position.set(WIDTH/2,24,DEPTH/2+26);
 camera.lookAt(WIDTH/2,0,DEPTH/2);
 let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
-catch(error){
+catch{
  const warning=el('startupWarning');
  // The unavailable-graphics lobby stays usable for reading and map selection.
  el('lobbyStartupNotice')?.append(warning);
  warning.hidden=false;
  warning.textContent='此裝置無法啟動 3D 圖形引擎，暫時不能開始對戰。請開啟瀏覽器硬體加速，或改用支援 WebGL 的瀏覽器。';
  warning.setAttribute('role','alert');
- for(const id of ['startButton','startLocalRoomButton','makeRoomButton','joinRoomButton','quickMatchButton','spectateRoomButton']){
+ const retry=document.createElement('button');retry.type='button';retry.textContent='重新載入並檢查 3D';
+ retry.addEventListener('click',()=>location.reload());
+ warning.append(' 你仍可預覽地圖。',retry);
+ for(const id of ['lobbyQuickStart','lobbyCreateToggle','lobbyGameSettings','fullscreenGlobal','globalChatConnect','startButton','startLocalRoomButton','makeRoomButton','joinRoomButton','quickMatchButton','spectateRoomButton']){
   const control=el(id);if(control){control.disabled=true;control.setAttribute('aria-describedby','startupWarning');}
  }
- throw error;
+ return;
 }
 let contextLost=false;
 const gpuContext=renderer.getContext(),gpuDebug=gpuContext.getExtension('WEBGL_debug_renderer_info');
@@ -831,13 +844,6 @@ function clearModels(){
   projectileAssets.clear();
   for(const m of zoneModels.values())removeAndRelease(m);
   models=new Map();bulletModels=new Map();zoneModels=new Map();sparks.length=0;projectileSamples.clear();
-}
-function selectedLocalRoomTeams(){
- const room=document.querySelector('.lobby-local-room:not([hidden])');
- const local=room?getLocalRoomSettings(room):null;
- if(!local||local.mode==='FFA')return null;
- const selectors=[...room.querySelectorAll('select[data-local-team]')];
- return normalizeLocalRoomTeams(selectors.map(select=>select.value),local);
 }
 function selectedLocalRoomBots(){
  const room=document.querySelector('.lobby-local-room:not([hidden])');
@@ -2383,3 +2389,5 @@ if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname)||new URLSearch
  for(const id of ['tankTypeField','playerNameField','hostServerButton'])el(id).hidden=true;
  el('serverAddressField').hidden=false;
 }
+}
+startBattleEngine();
