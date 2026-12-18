@@ -8,6 +8,7 @@ import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
 import {quickPracticeRules} from './quick-practice.js';
+import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
 import {TouchLookTracker} from './touch-look.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
 import {isFreshBattleKey,pilotCanAct,pilotRecoveryHud} from './pilot-recovery.js';
@@ -1369,14 +1370,26 @@ function updateHUD(){
   const abilityActive=p.alive&&p.abilityTime>0,abilityDepleted=!abilityActive&&p.hp<=1;
   const abilityDisabled=spectating||paused||!p.alive||abilityDepleted;
   const abilityKey=displayCode(bindings.ability);
+  const abilityBrief=spectating?null:briefTankAbility(TANKS[p.kind]?.ability);
+  const abilityName=abilityBrief?.name??'特殊技能';
+  const abilityVerb=abilityActive?'關閉':abilityDepleted?'能量不足':'開啟';
+  const guide=el('hudAbilityGuide'),guideText=describeTankAbility(abilityBrief);
+  guide.hidden=!guideText;
+  if(guide.textContent!==guideText)guide.textContent=guideText;
   for(const [id,label] of [
-    ['hudAbilityButton','特殊技能 ['+abilityKey+'] '+(abilityActive?'已啟用 · 關閉':abilityDepleted?'能量不足':'啟用')],
-    ['touchAbilityButton',abilityActive?'關技能':abilityDepleted?'能量不足':'開技能']
+    ['hudAbilityButton',abilityName+' ['+abilityKey+'] · '+abilityVerb],
+    ['touchAbilityButton']
   ]){
     const button=el(id);
     if(!button)continue;
     if(button.disabled!==abilityDisabled)button.disabled=abilityDisabled;
-    if(button.textContent!==label)button.textContent=label;
+    if(id==='touchAbilityButton'){
+      const touchName=el('touchAbilityName'),touchState=el('touchAbilityState');
+      if(touchName.textContent!==abilityName)touchName.textContent=abilityName;
+      if(touchState.textContent!==abilityVerb)touchState.textContent=abilityVerb;
+      const ariaLabel=abilityName+'，'+abilityVerb;
+      if(button.getAttribute('aria-label')!==ariaLabel)button.setAttribute('aria-label',ariaLabel);
+    }else if(button.textContent!==label)button.textContent=label;
     if(button.getAttribute('aria-pressed')!==String(abilityActive))button.setAttribute('aria-pressed',String(abilityActive));
   }
   if(!p.alive)el('statusText').textContent=!spectating&&p.id==='player'?'等待重生':'觀戰中';

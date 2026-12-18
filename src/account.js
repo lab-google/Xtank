@@ -9,6 +9,7 @@ import {GUEST_ITEMS,GUEST_WEAPONS,movePracticeItem,readPracticeGear,savePractice
 import {parseRecoveryCallback,validateRecoveryPasswords} from './auth-recovery.js';
 import {authErrorMessage,validateRegistration,isAlreadyRegistered} from './auth-flow.js';
 import {createSessionTokenProvider,createSharedTokenProvider} from './session-refresh.js';
+import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
 
 const URL='https://fanffwnhkxpfhttylntw.supabase.co';
 const KEY='sb_publishable_fsrieSLUXlq-_WDpPY9K_w_eO-dN_jT';
@@ -438,7 +439,10 @@ function guestPanel(){
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>預覽不會換車；按「選用」才套用到下一場單機對戰。可拖曳旋轉預覽，正式升級需登入。</p>'+
    '<div class="xtank-guest-tank-choice"><strong id="xtankGuestActiveTank" aria-live="polite"></strong><button id="xtankGuestUsePreview" class="primary" type="button" disabled>選用預覽車型</button></div>'+
    '<div id="xtankGaragePreview" class="xtank-garage-preview" role="group" aria-label="坦克 3D 模型預覽"></div><div class="xtank-card-grid">'+
-   Object.entries(TANKS).map(([id,v])=>'<article><h3>'+id+'-TANK</h3><p>生命 '+v.hp+'／護盾 '+v.shield+'／速度 '+v.speed+'</p><p>技能 '+v.ability+'</p><button type="button" data-guest-tank="'+id+'" aria-pressed="false">選用 '+id+'-TANK</button></article>').join('')+'</div></section>';
+   Object.entries(TANKS).map(([id,v])=>{
+    const ability=briefTankAbility(v.ability);
+    return '<article><h3>'+id+'-TANK</h3><p>生命 '+v.hp+'／護盾 '+v.shield+'／速度 '+v.speed+'</p><p>技能 '+ability.name+'：'+describeTankAbility(ability)+'</p><button type="button" data-guest-tank="'+id+'" aria-pressed="false">選用 '+id+'-TANK</button></article>';
+   }).join('')+'</div></section>';
   const practiceTank=$('#tankSelect'),previewRoot=$('#xtankGaragePreview');
   const activeLabel=$('#xtankGuestActiveTank'),usePreview=$('#xtankGuestUsePreview');
   const cards=Array.from(content.querySelectorAll('[data-guest-tank]'));

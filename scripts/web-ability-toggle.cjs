@@ -36,7 +36,7 @@ const {chromium}=require('playwright');
    assert.equal(await button.isVisible(),true);
    assert.equal(await button.isEnabled(),true);
    assert.equal(await button.getAttribute('aria-pressed'),'false');
-   if(mobile)assert.equal(await button.textContent(),'開技能');
+   if(mobile)assert.equal(await button.getAttribute('aria-label'),'隱形，開啟');
    const getTank=()=>page.evaluate(()=>window.xtankDiagnostics().match.tanks[0]);
    const before=await getTank();
    const waitActive=active=>page.waitForFunction(({id,active})=>{
@@ -49,12 +49,12 @@ const {chromium}=require('playwright');
    else await page.keyboard.press('e');
    await waitActive(true);
    await page.waitForFunction(hp=>window.xtankDiagnostics().match.tanks[0].hp<hp,before.hp);
-   if(mobile)assert.equal(await button.textContent(),'關技能');
+   if(mobile)assert.equal(await button.getAttribute('aria-label'),'隱形，關閉');
    await screenshot('enabled');
    if(mobile)await button.tap();
    else await button.press('Space'); // native control, not a shot
    await waitActive(false);
-   if(mobile)assert.equal(await button.textContent(),'開技能');
+   if(mobile)assert.equal(await button.getAttribute('aria-label'),'隱形，開啟');
    assert.equal(await page.evaluate(()=>window.xtankDiagnostics().events.some(e=>e.type==='fire'&&e.owner==='player')),false);
    await screenshot('off');
    if(mobile)await button.tap();
@@ -67,7 +67,7 @@ const {chromium}=require('playwright');
     // Reach real exhaustion without injecting clock, energy or simulation state.
     await page.waitForFunction(()=>{
      const t=window.xtankDiagnostics().match.tanks[0],button=document.getElementById('touchAbilityButton');
-     return t.alive&&t.hp===1&&t.abilityTime===0&&button.disabled&&button.textContent==='能量不足';
+     return t.alive&&t.hp===1&&t.abilityTime===0&&button.disabled&&button.getAttribute('aria-label')==='隱形，能量不足';
     },null,{timeout:150000});
     assert.equal(await button.getAttribute('aria-pressed'),'false');
     await screenshot('energy-low');

@@ -532,3 +532,29 @@
  #hud .classic-hud-wing{height:80px}
  #hud .classic-radar-frame,#hud .weapons.classic-weapon-console{bottom:90px!important}
 }
+
+/* Keep the named ability tied to its briefing without adding a separate overlay. */
+#hud .hud-status-copy{min-width:0}
+#hudAbilityGuide:not([hidden]){display:block;margin-top:2px;color:#e6eff7;line-height:1.15;font-size:11px;overflow-wrap:anywhere}
+@media (pointer:fine) and (min-width:960px){
+ #hud .hud-status-copy{flex:0 1 47%}
+ #hud .stats{height:auto;min-height:40px}
+ #hud #hudAbilityButton{flex:0 1 auto;width:auto;margin:0;padding:3px 7px}
+}
+@media (pointer:coarse), (max-width:959px) {
+ #hudAbilityGuide:not([hidden]){font-size:10px}
+ #hudAbilityButton{margin-top:3px}
+}
+
+/* Keep the portrait status and scoreboard in separate zones, even when
+   the briefing or a multi-team score wraps. Use two deliberate button lines. */
+#touchAbilityName,#touchAbilityState{display:block;line-height:1.1}
+#touchAbilityState{margin-top:2px;font-size:9px}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:700px){
+ #hud{--portrait-status-width:min(150px,calc(50vw - 14px))}
+ #hud .stats{width:var(--portrait-status-width)}
+ #hud #scoreText{
+  top:90px;right:7px;left:auto;transform:none;width:max-content;
+  max-width:calc(100% - var(--portrait-status-width) - 21px)
+ }
+}
