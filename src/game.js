@@ -862,7 +862,7 @@ function start({quickPractice=false,repeatQuick=null}={}){
     fpsYaw=headingToward(match.tanks[0].x,match.tanks[0].z,WIDTH/2,DEPTH*.36);
     refreshFirstPersonModel(match.tanks[0].kind);showCameraMode();
    resultShown=false;accum=0;keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
-    el('startMenu').hidden=true;el('resultMenu').hidden=true;el('hud').hidden=false;el('pauseBadge').hidden=true;
+    el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;el('pauseBadge').hidden=true;
     camera.position.set(match.tanks[0].x,1.2,match.tanks[0].z+.8);cameraTarget.set(match.tanks[0].x,1.2,match.tanks[0].z-15);
     viewUpdate(0);renderer.render(scene,camera);
     last=performance.now();accum=0;paused=false;
@@ -911,7 +911,7 @@ function goHome(){
   if(authenticatedRoom)authenticatedRoom.hidden=true;
   const createPanel=document.querySelector('.lobby-create');
   if(createPanel)createPanel.hidden=true;
-  paused=true;match=null;lastPilotRespawnTick=null;syncPilotRecovery();clearModels();el('startMenu').hidden=false;el('resultMenu').hidden=true;
+  paused=true;match=null;lastPilotRespawnTick=null;syncPilotRecovery();clearModels();el('startMenu').hidden=false;hideBattleResult();
   el('hud').hidden=true;el('pauseBadge').hidden=true;el('matchInfo').textContent='未開始';
   if(document.pointerLockElement)document.exitPointerLock();
 }
@@ -1248,6 +1248,11 @@ function renderResultTeams(rows,mode,details){
     tr.append(rank,label,points);return tr;
   }));
 }
+function hideBattleResult(){
+  const dialog=el('resultMenu');
+  if(dialog.open)dialog.close();
+  dialog.hidden=true;
+}
 function showResult(){
   if(!match||resultShown)return;
   el('pauseBadge').hidden=true;
@@ -1266,14 +1271,18 @@ function showResult(){
     !online?'單機練習不發放正式獎勵':
     !officialRound?'LAN 練習不發放正式獎勵':'等待官方資料庫結算與入帳…';
   if(own&&!spectating)el('resultRewards').textContent+=' · 本場坦克經驗 +'+(own.earnedXp||0);
-  el('resultMenu').hidden=false;
   updateRematchAvailability();
+  const dialog=el('resultMenu'),leave=el('pauseLeaveDialog');
+  if(leave.open)leave.close();
+  dialog.hidden=false;
+  dialog.querySelector('.panel').scrollTop=0;
+  dialog.showModal();
 }
 function updateRematchAvailability(){
   const pending=!!online&&officialRound&&!roundSettlementSaved&&!spectating;
   const button=el('againButton');
   button.disabled=pending;
-  button.textContent=spectating?'結束觀戰':pending?'官方獎勵入帳中…':'重新開戰';
+  button.textContent=spectating?'結束觀戰':pending?'官方獎勵入帳中…':online?'返回連線房間':'沿用設定再戰';
   if(resultShown&&pending&&!el('resultStats').textContent.includes('獎勵結算中'))
     el('resultStats').textContent+='  /  獎勵結算中，請保留此畫面';
 }
@@ -1615,7 +1624,12 @@ el('againButton').addEventListener('click',()=>{
  // a false appearance that the next round is ready.
  if(online.send({type:'BACK_TO_LOBBY'}))onlineStatus('正在返回房間，等待伺服器確認結算…');
 });
-el('returnButton').addEventListener('click',goHome);
+// Escape must not dismiss a finished match behind its actions.
+el('resultMenu').addEventListener('cancel',event=>event.preventDefault());
+el('returnButton').addEventListener('click',()=>{
+ goHome();
+ (el('lobbyCreateToggle')??el('startButton'))?.focus({preventScroll:true});
+});
 
 function onlineStatus(message){el('networkStatus').textContent=message;if(match&&online&&message.includes('斷線'))el('statusText').textContent=message;}
 let publicRooms=[],roomListAddress='';
@@ -1669,7 +1683,7 @@ function onlineMessage(msg){
   officialRound=false;roundSettlementSaved=false;
   keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();
   el('hud').hidden=true;el('battleChat').hidden=true;
-  el('resultMenu').hidden=true;el('startMenu').hidden=false;
+  hideBattleResult();el('startMenu').hidden=false;
   el('networkLobby').hidden=false;el('pauseBadge').hidden=true;
   onlineStatus('對戰因伺服器異常中止，正在確認道具退還；完成後才可重新準備。');
   return;
@@ -1801,7 +1815,7 @@ function onlineMessage(msg){
   if(msg.phase==='lobby')el('battleChat').hidden=true;
   if(msg.phase==='lobby'&&match&&resultShown){
     match=null;paused=true;resultShown=false;officialRound=false;roundSettlementSaved=false;lastPilotRespawnTick=null;syncPilotRecovery();
-    el('resultMenu').hidden=true;el('startMenu').hidden=false;el('hud').hidden=true;
+    hideBattleResult();el('startMenu').hidden=false;el('hud').hidden=true;
   }
   return;
  }
@@ -1826,7 +1840,7 @@ function onlineMessage(msg){
   keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();
   selectedWeapon=officialWeaponAllowlist?Math.max(0,weaponKeys.findIndex(k=>officialWeaponAllowlist.has(k))):0;selectedItem=1;
   el('hudCollisionUpgrade').hidden=true;
-  el('startMenu').hidden=true;el('resultMenu').hidden=true;el('hud').hidden=false;
+  el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;
   el('battleChat').hidden=spectating;
   el('pauseBadge').hidden=true;
   onlineStatus(spectating?'觀戰模式（唯讀）：'+msg.roomId:'已進入真正的連線房間 '+msg.roomId);
