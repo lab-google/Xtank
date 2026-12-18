@@ -27,11 +27,11 @@ import {createMuzzleFlash,visibleCombatEffect,effectStep,muzzleLocalPosition,cre
 import {readPracticeGear} from './guest-gear.js';
 import {hudItemState} from './hud-item-state.js';
 import {chessBoardTiles,fitMapField} from './map-geometry.js';
-import {radarContact,drawRadarSymbol,drawRadarLegend} from './radar-symbols.js';
+import {radarContact,drawRadarSymbol,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
-import {FLAG_CAPTURE_RADIUS,FLAG_RADAR_LABEL,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker} from './flag-home-base.js';
+import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch} from './controls.js';
 import * as THREE from 'three';
@@ -1496,11 +1496,11 @@ function drawMap(){
   // Anchor the bottom of the house above the scoring center so the tank
   // at that location can still be seen (including its original spawn).
   if(home)drawFlagHomeMarker(ctx,home.x*scale,home.z*scale-6,flagGuide.carrying);
-  const defaultRadarLabel=canvas.dataset.defaultRadarLabel??(canvas.dataset.defaultRadarLabel=canvas.getAttribute('aria-label')||FLAG_RADAR_LABEL);
+  const defaultRadarLabel=radarLegendLabel(match.mode);
   const label=home?defaultRadarLabel+'、房子是我方基地（'+flagGuide.name+'）':defaultRadarLabel;
   if(canvas.getAttribute('aria-label')!==label)canvas.setAttribute('aria-label',label);
   ctx.restore();
-  drawRadarLegend(ctx,w,h-16);
+  drawRadarLegend(ctx,w,h-16,match.mode);
 }
 let savedLowPower=false;try{savedLowPower=sessionStorage.getItem('xtankLowPower')==='1';}catch{}
 let hudAccumulator=0,slowFrames=0,frameMs=0,qualityReduced=!qaNativeArt&&(softwareGPU||savedLowPower);

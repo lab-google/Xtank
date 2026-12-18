@@ -1,7 +1,6 @@
 // Shared by the capture rule, AI, and client markers. Coordinates are ratios
 // of the arena, while the nine-world-unit capture radius is fixed.
 export const FLAG_CAPTURE_RADIUS=9;
-export const FLAG_RADAR_LABEL='戰場雷達：三角形是自己、圓形是隊友、菱形是敵方、旗形是旗幟';
 export function flagHomeBase(team,width,depth){
   if(team!==0&&team!==1)return null;
   return {x:width*(team===0?4:44)/48,z:depth*13/32,radius:FLAG_CAPTURE_RADIUS};

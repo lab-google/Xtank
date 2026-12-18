@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {radarContact,drawRadarSymbol,RADAR_SYMBOLS} from '../src/radar-symbols.js';
+import {radarContact,drawRadarSymbol,drawRadarLegend,radarLegendLabel,RADAR_SYMBOLS} from '../src/radar-symbols.js';
 
 const player={id:'player',alive:true,team:0,x:0,z:0,kind:'X',radarTime:0,abilityTime:0};
 const other={...player,id:'bot',x:60,team:1};
@@ -43,4 +43,24 @@ test('self triangle faces its hull on the north-up map and keeps its shape',()=>
 test('legend and missing hull heading retain upright self; other radar symbols never rotate',()=>{
   for(const yaw of [undefined,NaN,Infinity])assert.deepEqual(symbolPath('self',yaw),symbolPath('self',0));
   for(const kind of ['ally','opponent','flag'])assert.deepEqual(symbolPath(kind,Math.PI/2),symbolPath(kind,0));
+});
+
+test('battle radar paint and accessible labels show only symbols relevant to the mode',()=>{
+  const fixture=[
+    ['TDM',['自己','隊友','敵方'],15],
+    ['FLAG_HOLD',['自己','隊友','敵方','旗幟'],11],
+    ['FFA',['自己','敵方'],15],
+  ];
+  for(const [mode,expected,fontPx] of fixture){
+    const drawn=[];
+    const ctx=Object.fromEntries(['fillRect','beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,()=>{}]));
+    ctx.fillText=(label,x)=>drawn.push([label,x]);
+    drawRadarLegend(ctx,192,128,mode);
+    assert.deepEqual(drawn.map(([label])=>label),expected);
+    assert.equal(ctx.font,fontPx+'px system-ui,sans-serif');
+    assert.ok(drawn.every(([,x])=>x+2*fontPx<=192));
+    const label=radarLegendLabel(mode);
+    assert.match(label,/尖端表示車身朝向/);
+    for(const text of ['自己','隊友','敵方','旗幟'])assert.equal(label.includes(text),expected.includes(text));
+  }
 });

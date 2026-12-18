@@ -4,6 +4,18 @@ export const RADAR_SYMBOLS=Object.freeze([
   ['self','自己'],['ally','隊友'],['opponent','敵方'],['flag','旗幟'],
 ]);
 
+const DESCRIPTIONS=Object.freeze({
+  self:'三角形是自己，尖端表示車身朝向',
+  ally:'圓形是隊友',
+  opponent:'菱形是敵方',
+  flag:'旗形是旗幟',
+});
+const radarLegendSymbols=mode=>RADAR_SYMBOLS.filter(([kind])=>
+  (kind!=='ally'||mode!=='FFA')&&(kind!=='flag'||mode==='FLAG_HOLD'));
+export function radarLegendLabel(mode){
+  return '戰場雷達：'+radarLegendSymbols(mode).map(([kind])=>DESCRIPTIONS[kind]).join('、');
+}
+
 export function radarContact(own,t,mode){
   if(!t.alive)return null;
   if(t.id==='player')return 'self';
@@ -33,12 +45,13 @@ export function drawRadarSymbol(ctx,kind,x,y,color,yaw=0){
   ctx.strokeStyle='#071018';ctx.lineWidth=1;ctx.stroke();
 }
 
-export function drawRadarLegend(ctx,w,y){
+export function drawRadarLegend(ctx,w,y,mode){
+  const symbols=radarLegendSymbols(mode);
   ctx.fillStyle='#0b1c2b';ctx.fillRect(0,y,w,16);
-  ctx.font='11px system-ui,sans-serif';
+  ctx.font=(symbols.length<4?15:11)+'px system-ui,sans-serif';
   ctx.textBaseline='middle';
-  const step=w/RADAR_SYMBOLS.length;
-  RADAR_SYMBOLS.forEach(([kind,label],i)=>{
+  const step=w/symbols.length;
+  symbols.forEach(([kind,label],i)=>{
     const x=i*step+9;
     drawRadarSymbol(ctx,kind,x,y+8,'#e3effb');
     ctx.fillStyle='#e3effb';ctx.fillText(label,x+7,y+8);
