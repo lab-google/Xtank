@@ -845,6 +845,7 @@ homeZone.visible=false;
 scene.add(homeZone);
 function clearModels(){
   clearTimeout(hitMarkerTimer);lastHitText='';lastHitUntil=0;el('hitMarker').hidden=true;
+  incomingHitUntil=0;el('incomingHitNotice').hidden=true;
   // Remove transient children before releasing their host tank meshes.
   for(const p of sparks)removeAndRelease(p.mesh);
   for(const m of models.values())removeAndRelease(m);
@@ -1011,7 +1012,7 @@ function blastCloud(x,z,power=1,y=.45){
     sparks.push({mesh,life,total:life,opacity:.24,smoke:true,coverageGuard:true,velocity:new THREE.Vector3(Math.cos(a)*.32,.45+i*.09,Math.sin(a)*.32)});
   }
 }
-let hitMarkerTimer,lastHitText='',lastHitUntil=0;
+let hitMarkerTimer,lastHitText='',lastHitUntil=0,incomingHitUntil=0;
 function handleEvents(events){
   for(const e of events){
     const effectStart=sparks.length;
@@ -1106,10 +1107,11 @@ function handleEvents(events){
       fpsYaw=yawAfterPlayerRespawn(e,fpsYaw,{cameraMode,spectating,width:WIDTH,depth:DEPTH});
       if(e.id==='player'&&!spectating)lastPilotRespawnTick=match?.tick??null;
     }
-    if(e.type==='hit'&&e.id==='player'){
-      el('statusText').textContent='受到攻擊！';
-    }
+    // A brief event needs to outlive the next normal HUD refresh. Keep
+    // incoming damage independent of the selected skill or outgoing hits.
+    if(e.type==='hit'&&e.id==='player'&&!spectating&&e.damage>0)incomingHitUntil=performance.now()+1600;
     if(e.type==='death'&&e.id==='player'&&!spectating){
+      incomingHitUntil=0;
       clearBattleInput();lastPilotRespawnTick=null;
     }
     const bornAt=performance.now();
@@ -1291,7 +1293,7 @@ function hideBattleResult(){
 function showResult(){
   if(!match||resultShown)return;
   el('pauseBadge').hidden=true;
-  resultShown=true;paused=true;clearBattleInput();syncPilotRecovery();battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
+  resultShown=true;paused=true;clearBattleInput();syncPilotRecovery();el('incomingHitNotice').hidden=true;battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
   const info=match.summary();
   const own=match.tanks.find(t=>t.id==='player');
   const teamRows=teamScoreRows(match.mode,match.scores,spectating?null:own?.team,true);
@@ -1381,6 +1383,9 @@ function updateHUD(){
     if(label.textContent!==objective.label)label.textContent=objective.label;
     if(detail.textContent!==objective.detail)detail.textContent=objective.detail;
   }else delete objectiveHud.dataset.phase;
+  const incomingHit=el('incomingHitNotice');
+  const showIncomingHit=p.alive&&!spectating&&!resultShown&&performance.now()<incomingHitUntil;
+  if(incomingHit.hidden===showIncomingHit)incomingHit.hidden=!showIncomingHit;
   const abilityActive=p.alive&&p.abilityTime>0,abilityDepleted=!abilityActive&&p.hp<=1;
   const abilityDisabled=spectating||paused||!p.alive||abilityDepleted;
   const abilityKey=displayCode(bindings.ability);
