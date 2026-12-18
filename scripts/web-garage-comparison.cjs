@@ -7,21 +7,36 @@ const port=process.env.XTANK_QA_PORT||'4265',url='http://127.0.0.1:'+port+'/Xtan
  let browser;
  try{
   for(let n=0;;n++){try{if((await fetch(url)).ok)break}catch{}if(n>=60)throw Error('Build the web app first');await new Promise(r=>setTimeout(r,200));}
-  browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-gpu-compositing']});
+  browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
   const result=[];
   for(const viewport of [{width:1366,height:768},{width:390,height:844}]){
    const mobile=viewport.width===390, p=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile,reducedMotion:mobile?'reduce':'no-preference',deviceScaleFactor:1});
+   p.setDefaultTimeout(55000);
    const errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
    await p.locator('#xtankGuestContinue').click();
-   await p.getByRole('button',{name:'快捷鍵與設定'}).click();
+   await p.locator('#lobbyGameSettings').click();
    await p.locator('#graphicsQuality').selectOption('low');
    await p.locator('[data-view="battle"]').click();
    await p.locator('#hubGarageButton').click();
    await p.locator('#xtankGaragePreview select').waitFor();
+   console.log(viewport.width+'px guest garage ready');
    const card=p.locator('[data-guest-tank="M"]'), rear=p.locator('#xtankGaragePreview button[data-preview-angle="rear"]');
    // Inspect an arbitrary body detail, including while changing vehicles.
    const root=p.locator('#xtankGaragePreview'),canvas=root.locator('canvas');
+   // Read the actual preserved WebGL picture, not a compositor screenshot
+   // that can stall indefinitely while software WebGL redraws the preview.
+   const capture=async()=>{
+    const image=await p.waitForFunction(async()=>{
+     const node=document.querySelector('#xtankGaragePreview canvas');
+     if(!node||node.width<100||node.height<100)return false;
+     await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+     if(!node.isConnected||node.getContext('webgl2')?.isContextLost())return false;
+     const png=node.toDataURL('image/png');
+     return png.startsWith('data:image/png;base64,')&&png.length>2000?png:false;
+    },null,{timeout:45000});
+    return image.jsonValue();
+   };
    const angle=root.getByRole('slider',{name:'模型水平角度'});
    const spin=root.getByRole('button',{name:'自動旋轉'});
    assert.equal(await spin.getAttribute('aria-pressed'),String(!mobile));
@@ -34,7 +49,7 @@ const port=process.env.XTANK_QA_PORT||'4265',url='http://127.0.0.1:'+port+'/Xtan
    await root.locator('select').selectOption('D');
    await rear.click();
    assert.equal(await angle.inputValue(),'180');
-   const before=await canvas.screenshot();
+   const before=await capture();
    await canvas.scrollIntoViewIfNeeded();
    const box=await canvas.boundingBox(),sx=box.x+box.width*.40,sy=box.y+box.height*.50;
    if(mobile){
@@ -49,10 +64,10 @@ const port=process.env.XTANK_QA_PORT||'4265',url='http://127.0.0.1:'+port+'/Xtan
    const held=await angle.inputValue();
    assert.equal(await spin.getAttribute('aria-pressed'),'false');
    assert.equal(await rear.getAttribute('aria-pressed'),'false');
-   const after=await canvas.screenshot();
+   const after=await capture();
    assert.notDeepEqual(after,before,'actual D model changed after the drag');
    await p.waitForTimeout(450);
-   assert.deepEqual(await canvas.screenshot(),after,'released D model stays visibly still');
+   assert.deepEqual(await capture(),after,'released D model stays visibly still');
    await card.click();
    assert.equal(await angle.inputValue(),held,'custom comparison angle survives selecting a card');
    await angle.focus();await p.keyboard.press('ArrowRight');
@@ -86,17 +101,20 @@ const port=process.env.XTANK_QA_PORT||'4265',url='http://127.0.0.1:'+port+'/Xtan
     return {angle:r.dataset.previewAngle||null,selector:r.querySelector('select').value,
       oldCanvasConnected:window.qaGarageCanvas.isConnected,count:r.querySelectorAll('canvas').length};
    });
+   console.log(viewport.width+'px preview, compare, explicit selection, and reopen passed');
    await p.locator('#xtankAccountClose').click();
+   await p.locator('[data-mode="TDM"]').click();
    await p.locator('#lobbyCreateToggle').click();
    await p.locator('#roomCapacity').selectOption('2');
-   await p.locator('#modeSelect').selectOption('FFA');
    await p.locator('#makeRoomButton').click();
    await p.locator('#localRoomSeats .local-seat').first().waitFor();
    await p.locator('#startButton').click();
    await p.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.3);
    const played=await p.evaluate(()=>window.xtankDiagnostics().match.tanks.find(t=>t.id==='player').kind);
    assert.deepEqual(errors,[]);
-   result.push({width:viewport.width,comparison,reset,played});await p.close();
+   result.push({width:viewport.width,comparison,reset,played});
+   console.log(viewport.width+'px actual battle tank '+played);
+   await p.close();
   }
   console.log(JSON.stringify(result));
   for(const {width,comparison,reset,played} of result){
