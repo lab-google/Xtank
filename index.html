@@ -85,7 +85,15 @@
           <canvas id="mapPreview" width="240" height="160" role="img" aria-labelledby="mapPreviewTitle" aria-describedby="mapPreviewSpawnLegend">目前選取地圖的障礙與出生位置預覽</canvas>
           <small id="mapPreviewSpawnLegend" class="map-preview-legend"></small>
           <small id="mapPreviewFlagLegend" class="map-preview-legend" hidden>黃色圓點：旗幟可能出現的位置</small>
-        </section><div class="lobby-quick-actions"><button type="button" class="primary" id="lobbyQuickStart">立即開始 AI 對戰</button><p>不用等待其他玩家。練習不計入正式戰績。</p></div></section><section class="lobby-rooms"><div class="lobby-section-title"><h2>公開房間</h2><button id="listRoomsButton" class="secondary" type="button">重新整理</button></div><p id="lobbyEmpty">目前沒有已讀取的房間。</p><div id="publicRoomList" role="region" aria-label="公開房間列表" hidden>
+        </section><div class="lobby-quick-actions"><div class="lobby-quick-practice" role="group" aria-label="快速練習設定">
+          <label>AI 坦克數（不含你）<select id="quickPracticeBots">
+            <option value="1">1 台 · 一對一</option><option value="2">2 台</option><option value="3">3 台</option>
+            <option value="4">4 台</option><option value="5">5 台</option><option value="6">6 台</option><option value="7" selected>7 台 · 完整場</option>
+          </select></label>
+          <label id="quickPracticeTimeField">練習時間<select id="quickPracticeMinutes">
+            <option value="1">1 分鐘</option><option value="3">3 分鐘</option><option value="5">5 分鐘</option><option value="10" selected>10 分鐘</option>
+          </select></label>
+        </div><button type="button" class="primary" id="lobbyQuickStart">立即開始 AI 對戰</button><p>不用等待其他玩家。練習不計入正式戰績。</p></div></section><section class="lobby-rooms"><div class="lobby-section-title"><h2>公開房間</h2><button id="listRoomsButton" class="secondary" type="button">重新整理</button></div><p id="lobbyEmpty">目前沒有已讀取的房間。</p><div id="publicRoomList" role="region" aria-label="公開房間列表" hidden>
             <p>公開房間（點選加入）</p>
             <div class="public-room-search">
               <label for="publicRoomSearch">搜尋公開房間</label>

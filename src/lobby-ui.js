@@ -9,7 +9,6 @@ if(!qa){
  const side=$('.lobby-sidebar'),battle=$('.lobby-battle'),settings=$('.lobby-settings'),modes=$('.lobby-modes'),rooms=$('.lobby-rooms'),create=$('.lobby-create'),join=$('.lobby-join'),room=$('#networkLobby'),localRoom=$('.lobby-local-room'),start=$('#startButton'),cap=$('#roomCapacity'),chat=$('.lobby-chat'),status=$('#networkStatus'),pickers=$('.lobby-quick-pickers'),quickActions=$('.lobby-quick-actions'),quickStart=$('#lobbyQuickStart');
  $('#lobbyStatsButton').onclick=()=>window.xtankAccount?.showBattleStats?.();
  $('#lobbyChangeTank').onclick=()=>$('#hubGarageButton').click();
- quickStart.addEventListener('click',()=>{if(!quickStart.disabled)start.click();});
  const ai=$('#lobbyAiNote');const update=()=>ai.textContent='房間容量 '+cap.value+' 人；真人不足時，由 AI 補足空位。';cap.addEventListener('change',update);update();
  // Replacing every WSS/WebSocket message with "unavailable" made working LAN
  // and user-configured WSS sessions look broken. This observer only toggles

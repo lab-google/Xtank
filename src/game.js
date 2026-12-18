@@ -7,6 +7,7 @@ import {normalizeSensitivity,normalizeVolume,readInputPreference,saveInputPrefer
 import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
+import {quickPracticeRules} from './quick-practice.js';
 import {TouchLookTracker} from './touch-look.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
 import {createArenaBackdrop} from './world-environment.js';
@@ -55,6 +56,9 @@ const classicLobbyMapPalette={
  seoul:{ground:'#422d37',structure:'#dfa883',grid:'#ecd0b748'},
  railway:{ground:'#243948',structure:'#abc6d8',grid:'#c1d7ed40'},
 };
+function readQuickPractice(){
+ return quickPracticeRules(el('quickPracticeBots')?.value,el('quickPracticeMinutes')?.value);
+}
 function drawMapPreview(){
  const room=document.querySelector('.lobby-local-room'),local=room&&!room.hidden?getLocalRoomSettings(room):null;
  const canvas=el('mapPreview'),id=local?.mapId??el('mapSelect')?.value??'desk';
@@ -91,7 +95,9 @@ function drawMapPreview(){
  const mode=local?.mode??el('modeSelect').value;
  const isFlag=mode==='FLAG_HOLD';
  const spawnLegend=el('mapPreviewSpawnLegend');
- const size=local?.capacity??Number(el('roomCapacity').value),teamCount=local?.teamCount??Number(el('roomTeamCount').value);
+ const quick=el('quickPracticeBots')?readQuickPractice():null;
+ const size=local?.capacity??quick?.capacity??Number(el('roomCapacity').value);
+ const teamCount=local?.teamCount??quick?.teamCount??Number(el('roomTeamCount').value);
  if(!local&&el('serverAddress').value.trim()){
   spawnLegend.textContent='線上房間的出生位置由伺服器決定。';
  }else{
@@ -101,6 +107,7 @@ function drawMapPreview(){
    const {seats}=initialTankLayout({mode,size,teamCount,teamAssignments});
    spawnLegend.textContent=mode==='FFA'?'AI 練習開局出生點（非重生點）；數字是席位。':
      'AI 練習開局出生點（非重生點）；數字是隊伍。';
+   if(!local&&quick)spawnLegend.textContent+='快速練習共 '+size+' 台（你和 '+(size-1)+' 台 AI）。';
    seats.forEach(({x,z,team},i)=>{
     const sx=x*scale,sz=z*scale;
     ctx.fillStyle='#d6ebfa';ctx.beginPath();ctx.arc(sx,sz,5.5,0,Math.PI*2);ctx.fill();
@@ -125,7 +132,7 @@ function drawMapPreview(){
  canvas.setAttribute('aria-label',isFlag?'地圖障礙、開局出生位置與旗幟可能出現的位置預覽':'地圖障礙與開局出生位置預覽');
  ctx.restore();
 }
-for(const id of ['mapSelect','modeSelect','roomCapacity','roomTeamCount'])el(id)?.addEventListener('change',drawMapPreview);
+for(const id of ['mapSelect','modeSelect','roomCapacity','roomTeamCount','quickPracticeBots'])el(id)?.addEventListener('change',drawMapPreview);
 el('serverAddress')?.addEventListener('input',drawMapPreview);
 document.addEventListener('change',event=>{if(event.target.matches('select[data-local-team]'))drawMapPreview();});
 document.addEventListener('xtank-local-room-layout',drawMapPreview);
@@ -782,8 +789,10 @@ function selectedLocalRoomBots(){
  if(!local)return null;
  return normalizeLocalRoomBotKinds([...room.querySelectorAll('select[data-local-tank]')].map(select=>select.value),local);
 }
-function start(){
-  if(contextLost)return;
+let lastQuickPractice=null;
+function start({quickPractice=false,repeatQuick=null}={}){
+  const isQuick=quickPractice||Boolean(repeatQuick);
+  if(contextLost||(isQuick&&document.querySelector('.lobby-local-room:not([hidden])')))return;
   el('startupWarning').hidden=true;
   const vehicle=window.xtankAccount?.getActiveVehicle?.();if(!vehicle&&!window.xtankAccount?.isQaGuest?.())return window.xtankAccount?.show?.();
   el('battleChat').hidden=true;
@@ -794,10 +803,14 @@ function start(){
     clearModels();
     const room=document.querySelector('.lobby-local-room:not([hidden])'),local=room?getLocalRoomSettings(room):null;
     if(room&&!local)throw Error('請重新建立本機 AI 房間');
-    const config=local??{mode:el('modeSelect').value,mapId:el('mapSelect').value,capacity:el('roomCapacity').value,
+    const config=repeatQuick??local??{mode:el('modeSelect').value,mapId:el('mapSelect').value,capacity:el('roomCapacity').value,
       minutes:el('roomMinutes').value,flagTarget:el('roomFlagTarget').value,killTarget:el('roomKillTarget').value,
-      teamCount:el('roomTeamCount').value,ruleClass:el('ruleClass').value};
-    match=new Game({mode:config.mode,selectedTank:el('tankSelect').value,mapId:config.mapId,seed:Date.now()>>>0,size:Number(config.capacity),minutes:Number(config.minutes),flagTarget:Number(config.flagTarget),killTarget:Number(config.killTarget),teamCount:Number(config.teamCount),teamAssignments:selectedLocalRoomTeams(),botKinds:selectedLocalRoomBots()});
+      teamCount:el('roomTeamCount').value,ruleClass:el('ruleClass').value,
+      ...(quickPractice?readQuickPractice():{})};
+    const selectedTank=repeatQuick?.selectedTank??el('tankSelect').value;
+    match=new Game({mode:config.mode,selectedTank,mapId:config.mapId,seed:Date.now()>>>0,size:Number(config.capacity),minutes:Number(config.minutes),flagTarget:Number(config.flagTarget),killTarget:Number(config.killTarget),teamCount:Number(config.teamCount),teamAssignments:selectedLocalRoomTeams(),botKinds:selectedLocalRoomBots()});
+    // Rematch uses the game that just ended, not the hidden room defaults.
+    lastQuickPractice=isQuick?{...config,selectedTank}:null;
     activeTeamColors=normalizeTeamColors(config.teamColors);
     match.tanks.forEach((t,i)=>{t.name=i===0?(window.xtankAccount?.getNickname?.()||el('playerName').value||'玩家'):'電腦 AI '+i;});
     buildLevel(match.mapId,match.obstacles);
@@ -850,6 +863,7 @@ function openLocalRoom(){
  el('localRoomPanel').scrollIntoView?.({block:'nearest',behavior:'smooth'});
 }
 function goHome(){
+  lastQuickPractice=null;
   battleAudio.stopDrive();clearBattleInput();
   el('battleChat').hidden=true;
   spectating=false;
@@ -1495,8 +1509,13 @@ document.addEventListener('fullscreenchange',()=>{syncFullscreenButtons();if(dis
 document.addEventListener('pointerdown',()=>battleAudio.unlock(),{passive:true});
 document.addEventListener('keydown',()=>battleAudio.unlock(),{passive:true});
 el('startButton').addEventListener('click',()=>{void applyBattleDisplayMode();start();});
+el('lobbyQuickStart')?.addEventListener('click',event=>{
+ if(event.currentTarget.disabled)return;
+ void applyBattleDisplayMode();
+ start({quickPractice:true});
+});
 el('againButton').addEventListener('click',()=>{
- if(!online)return start();
+ if(!online)return start({repeatQuick:lastQuickPractice});
  if(spectating)return goHome();
  // The authoritative room must accept the transition before UI leaves results.
  // Official rewards may still be settling; keeping the result visible prevents
@@ -2131,6 +2150,8 @@ el('roomCapacity').addEventListener('change',()=>{
 syncTeamChoices();
 function showRoomModeFields(){
  const mode=el('modeSelect').value;
+ const quickTime=el('quickPracticeTimeField');
+ if(quickTime)quickTime.hidden=mode==='FLAG_HOLD';
  el('roomMinutes').closest('label').hidden=mode==='FLAG_HOLD';
  el('roomFlagTarget').closest('label').hidden=mode!=='FLAG_HOLD';
  el('roomKillTarget').closest('label').hidden=mode!=='TDM';

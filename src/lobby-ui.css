@@ -191,6 +191,9 @@
 #startMenu .lobby-quick-pickers label{display:grid;flex:1 1 170px;gap:5px;font-size:15px;color:#f0f3f6}
 #startMenu .lobby-quick-pickers select{width:100%;min-height:44px;font-size:16px}
 #startMenu .lobby-quick-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+#startMenu .lobby-quick-practice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 0 100%}
+#startMenu .lobby-quick-practice label{display:grid;gap:4px;font-size:14px;color:#f0f3f6}
+#startMenu .lobby-quick-practice select{width:100%;min-height:44px;font-size:16px}
 #startMenu #lobbyQuickStart{flex:1 1 230px;min-height:48px;font-size:18px;color:#171717!important;background:#efc253!important}
 #startMenu #lobbyQuickStart:disabled{opacity:.5;cursor:not-allowed}
 #startMenu .lobby-quick-actions p{font-size:13px;color:#d1d5da;flex:1 1 180px;margin:0}
