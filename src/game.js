@@ -2085,18 +2085,25 @@ el('touchWeaponPickerClose').addEventListener('click',()=>closeTouchWeaponPicker
 touchWeaponPicker.addEventListener('cancel',event=>{
  event.preventDefault();closeTouchWeaponPicker(true);
 });
+const touchClickActions=new Set(['camera','pause','nextItem','useItem']);
 window.addEventListener('keydown',e=>{
   // Native dialog Esc/Space/Enter belong to the active interface, not combat.
   if(el('pauseLeaveDialog').open||touchWeaponPicker.open)return;
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
-  // Focused battle buttons keep native Space/Enter activation rather than firing.
+  // Focused momentary controls use native keyboard/assistive activation,
+  // rather than sending the same key to the battle's held-input path.
   if(['Space','Enter','NumpadEnter'].includes(e.code)&&e.target instanceof HTMLElement&&
-    e.target.matches('#hudAbilityButton,#touchAbilityButton,#touchWeaponPickerOpen,[data-touch="weapon"]'))return;
+    (touchClickActions.has(e.target.dataset.touch)||
+     e.target.matches('#hudAbilityButton,#touchAbilityButton,#touchWeaponPickerOpen,[data-touch="weapon"]')||
+     (paused&&e.target.closest('#pauseBadge')))){
+    if(e.repeat)e.preventDefault();
+    return;
+  }
   const pauseKey=e.code===bindings.pause||e.code===bindings.menu||e.code==='Escape';
   // Paused buttons retain native keyboard activation and focus movement even
   // if one of these keys is mapped to an action during combat.
   if(paused&&e.target instanceof HTMLElement&&e.target.closest('#pauseBadge')&&
-    ['Space','Enter','NumpadEnter','Tab'].includes(e.code))return;
+    e.code==='Tab')return;
   if(match&&!resultShown&&(pauseKey||(!paused&&(Object.values(bindings).includes(e.code)||fireKey(e.code)))))e.preventDefault();
   if(e.repeat&&(pauseKey||e.code===bindings.useItem||e.code===bindings.ability||
     Object.keys(bindings).some(action=>(action.startsWith('item')||action==='camera')&&bindings[action]===e.code)))return;
@@ -2117,10 +2124,28 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keyboard.delete(e.code));
 
-/* Touch buttons update the same keyboard and fire state as desktop inputs. */
+function activateTouchCommand(action){
+ if(!match||resultShown)return;
+ if(action==='pause'){setBattlePaused(!paused);return;}
+ if(action==='camera'){if(!paused&&!contextLost)cycleCamera();return;}
+ if(!combatInputReady())return;
+ if(action==='nextItem'){
+  const tank=match.tanks[0],slots=tank?.itemSlots??DEFAULT_ITEM_SLOTS;
+  for(let i=1;i<=7;i++){
+   const index=(selectedItem-1+i)%7;
+   if(touchItemHasStock(tank,slots[index])){selectedItem=index+1;break;}
+  }
+ }else if(action==='useItem')useSelectedItem();
+}
+
+/* Held movement/fire use pointer lifecycle; one-shot controls use click. */
 for(const button of document.querySelectorAll('[data-touch]')){
  const action=button.dataset.touch;
  if(action==='ability')continue; // A native button click serves taps and keyboard independently.
+ if(touchClickActions.has(action)){
+  button.addEventListener('click',()=>{if(!button.disabled)activateTouchCommand(action);});
+  continue;
+ }
  if(action==='weapon'){
   button.addEventListener('click',()=>{
    if(!combatInputReady())return;
@@ -2141,21 +2166,11 @@ for(const button of document.querySelectorAll('[data-touch]')){
   if(['forward','backward','left','right'].includes(action))keyboard.delete(bindings[action]);
  };
  button.addEventListener('pointerdown',event=>{
-  if(!match||resultShown||(action==='camera'?paused:action!=='pause'&&!combatInputReady()))return;
+  if(!combatInputReady())return;
   event.preventDefault();button.setPointerCapture?.(event.pointerId);
   button.classList.add('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.add(bindings[action]);
-  if(action==='fire'&&!paused){touchFirePointers.add(event.pointerId);fireQueued=true;}
-  if(action==='camera')cycleCamera();
-  if(action==='nextItem'){
-   const tank=match.tanks[0],slots=tank?.itemSlots??DEFAULT_ITEM_SLOTS;
-   for(let i=1;i<=7;i++){
-    const index=(selectedItem-1+i)%7;
-    if(touchItemHasStock(tank,slots[index])){selectedItem=index+1;break;}
-   }
-  }
-   if(action==='useItem')useSelectedItem();
-  if(action==='pause')setBattlePaused(!paused);
+  if(action==='fire'){touchFirePointers.add(event.pointerId);fireQueued=true;}
  });
  button.addEventListener('pointerup',release);
  button.addEventListener('pointercancel',release);
