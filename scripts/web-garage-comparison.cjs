@@ -26,6 +26,12 @@ const port=process.env.XTANK_QA_PORT||'4265',url='http://127.0.0.1:'+port+'/Xtan
    const spin=root.getByRole('button',{name:'自動旋轉'});
    assert.equal(await spin.getAttribute('aria-pressed'),String(!mobile));
    await root.locator('select').selectOption('D');
+   assert.equal(await p.locator('#tankSelect').inputValue(),'X','comparison must not silently change the next tank');
+   await p.locator('#xtankGuestUsePreview').click();
+   assert.equal(await p.locator('#tankSelect').inputValue(),'D','applying the preview must change the next tank');
+   await root.locator('select').selectOption('S');
+   assert.equal(await p.locator('#tankSelect').inputValue(),'D','subsequent comparisons must preserve that choice');
+   await root.locator('select').selectOption('D');
    await rear.click();
    assert.equal(await angle.inputValue(),'180');
    const before=await canvas.screenshot();

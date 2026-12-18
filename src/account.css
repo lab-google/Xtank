@@ -38,6 +38,11 @@
 @media(max-width:640px){.xtank-account-dialog main{padding:12px}.xtank-stats{grid-template-columns:repeat(2,minmax(90px,1fr))}.xtank-account-dialog{font-size:13px}}
 
 .xtank-garage-preview{width:100%;margin:12px 0 18px;padding:10px;border:1px solid #456b82;border-radius:11px;background:#142d46;overflow:hidden}
+/* Guests may compare a 3D model without changing the next battle. */
+.xtank-guest-tank-choice{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:8px 10px;border:1px solid #567189;border-radius:7px;background:#18283a}
+.xtank-guest-tank-choice button{width:auto;min-height:40px;margin:0}
+.xtank-guest-tank-choice button:disabled{opacity:.65;cursor:default}
+.xtank-card-grid [data-guest-tank][aria-pressed=true]{outline:2px solid #e4b765;outline-offset:-2px}
 .xtank-garage-preview select{max-width:240px;margin:0 0 8px}
 .xtank-garage-preview canvas{display:block;width:100%;height:auto;max-height:none;touch-action:pan-y;cursor:grab;border-radius:8px}
 .xtank-garage-preview canvas:active{cursor:grabbing}

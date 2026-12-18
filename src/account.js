@@ -435,22 +435,45 @@ function guestPanel(){
  const gear=readPracticeGear(localPreferencesStorage());
  const nav='<nav class="xtank-account-nav"><button data-guest-tab="garage">機庫選車</button><button data-guest-tab="inventory">練習裝備</button><button data-guest-tab="shop">軍火商城</button><button data-guest-tab="home">正式登入</button></nav>';
  if(tab==='garage'){
-  content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>選擇後會套用下一場單機對戰。可拖曳旋轉預覽；正式升級需登入。</p><div id="xtankGaragePreview" class="xtank-garage-preview" role="group" aria-label="坦克 3D 模型預覽"></div><div class="xtank-card-grid">'+
-   Object.entries(TANKS).map(([id,v])=>'<article><h3>'+id+'-TANK</h3><p>生命 '+v.hp+'／護盾 '+v.shield+'／速度 '+v.speed+'</p><p>技能 '+v.ability+'</p><button type="button" data-guest-tank="'+id+'">選用 '+id+'-TANK</button></article>').join('')+'</div></section>';
+  content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>預覽不會換車；按「選用」才套用到下一場單機對戰。可拖曳旋轉預覽，正式升級需登入。</p>'+
+   '<div class="xtank-guest-tank-choice"><strong id="xtankGuestActiveTank" aria-live="polite"></strong><button id="xtankGuestUsePreview" class="primary" type="button" disabled>選用預覽車型</button></div>'+
+   '<div id="xtankGaragePreview" class="xtank-garage-preview" role="group" aria-label="坦克 3D 模型預覽"></div><div class="xtank-card-grid">'+
+   Object.entries(TANKS).map(([id,v])=>'<article><h3>'+id+'-TANK</h3><p>生命 '+v.hp+'／護盾 '+v.shield+'／速度 '+v.speed+'</p><p>技能 '+v.ability+'</p><button type="button" data-guest-tank="'+id+'" aria-pressed="false">選用 '+id+'-TANK</button></article>').join('')+'</div></section>';
+  const practiceTank=$('#tankSelect'),previewRoot=$('#xtankGaragePreview');
+  const activeLabel=$('#xtankGuestActiveTank'),usePreview=$('#xtankGuestUsePreview');
+  const cards=Array.from(content.querySelectorAll('[data-guest-tank]'));
+  // The lobby select remains the only source for the next match. The 3D
+  // selection is a comparison draft and never writes to it on its own.
+  const syncChoice=()=>{
+   const active=practiceTank.value,preview=previewRoot.querySelector('select')?.value;
+   const label='目前出戰：'+active+'-TANK';
+   if(activeLabel.textContent!==label)activeLabel.textContent=label;
+   usePreview.disabled=!preview||preview===active;
+   usePreview.textContent=preview?(preview===active?'已選用 ':'選用 ')+preview+'-TANK':'選用預覽車型';
+   for(const card of cards)card.setAttribute('aria-pressed',String(card.dataset.guestTank===active));
+  };
   const selectPracticeTank=kind=>{
-   const select=$('#tankSelect');select.value=kind;select.dispatchEvent(new Event('change',{bubbles:true}));
+   if(!Object.hasOwn(TANKS,kind))return;
+   if(practiceTank.value!==kind){
+    practiceTank.value=kind;
+    practiceTank.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+   syncChoice();
    msg('已選用 '+kind+'-TANK');
   };
-  try{disposeGaragePreview=mountGaragePreview($('#xtankGaragePreview'),$('#tankSelect').value,selectPracticeTank)}
-  catch(error){$('#xtankGaragePreview').textContent='此裝置無法啟動預覽：'+error.message}
-  content.querySelectorAll('[data-guest-tank]').forEach(button=>button.addEventListener('click',()=>{
-   const kind=button.dataset.guestTank,previewSelect=$('#xtankGaragePreview select');
-   // Keep the current canvas, comparison angle and focused card in place.
-   if(previewSelect){
+  try{disposeGaragePreview=mountGaragePreview(previewRoot,practiceTank.value,syncChoice)}
+  catch(error){previewRoot.textContent='此裝置無法啟動預覽：'+error.message}
+  syncChoice();
+  usePreview.addEventListener('click',()=>selectPracticeTank(previewRoot.querySelector('select')?.value));
+  for(const card of cards)card.addEventListener('click',()=>{
+   const kind=card.dataset.guestTank,previewSelect=previewRoot.querySelector('select');
+   selectPracticeTank(kind);
+   // Keep the same 3D canvas, viewing angle, and focused card.
+   if(previewSelect&&previewSelect.value!==kind){
     previewSelect.value=kind;
     previewSelect.dispatchEvent(new Event('change',{bubbles:true}));
-   }else selectPracticeTank(kind);
-  }));
+   }
+  });
  }else if(tab==='inventory'){
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>武器／道具練習配裝</h2><p>本機儲存，直接套用下一場練習；不代表正式帳號庫存。</p><form id="xtankGuestGearForm"><label>主要出戰武器<select name="weapon">'+
   GUEST_WEAPONS.map(([id,name])=>'<option value="'+id+'" '+(gear.weapon===id?'selected':'')+'>'+name+'</option>').join('')+
