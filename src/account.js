@@ -5,7 +5,7 @@ import {mountGaragePreview} from './garage-preview.js';
 import {loadBindings} from './controls.js';
 import {TANKS,WEAPONS,ITEMS} from './simulation.js';
 import {equipmentIcon} from './equipment-icon.js';
-import {GUEST_ITEMS,GUEST_WEAPONS,readPracticeGear,savePracticeGear} from './guest-gear.js';
+import {GUEST_ITEMS,GUEST_WEAPONS,movePracticeItem,readPracticeGear,savePracticeGear} from './guest-gear.js';
 import {parseRecoveryCallback,validateRecoveryPasswords} from './auth-recovery.js';
 import {authErrorMessage,validateRegistration,isAlreadyRegistered} from './auth-flow.js';
 import {createSessionTokenProvider,createSharedTokenProvider} from './session-refresh.js';
@@ -477,12 +477,38 @@ function guestPanel(){
  }else if(tab==='inventory'){
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>武器／道具練習配裝</h2><p>本機儲存，直接套用下一場練習；不代表正式帳號庫存。</p><form id="xtankGuestGearForm"><label>主要出戰武器<select name="weapon">'+
   GUEST_WEAPONS.map(([id,name])=>'<option value="'+id+'" '+(gear.weapon===id?'selected':'')+'>'+name+'</option>').join('')+
-  '</select></label><h3>七格道具（從 11 種選擇）</h3><div class="xtank-guest-items">'+
+  '</select></label><h3>七格道具（從 11 種選擇）</h3><p id="xtankGuestGearMove" role="status">選到已裝備的道具會換位；儲存後才套用。</p><div class="xtank-guest-items">'+
   Array.from({length:7},(_,i)=>'<label>F'+(i+1)+'<select name="slot_'+(i+1)+'"><option value="">— 空槽 —</option>'+
    GUEST_ITEMS.map(([id,name])=>'<option value="'+id+'" '+(gear.slots[i]===id?'selected':'')+'>'+name+'</option>').join('')+
    '</select></label>').join('')+
   '</div><button type="submit">儲存練習配裝</button></form><p>正式裝備上限也是 7 格；這裡只影響本機練習。</p></section>';
-  $('#xtankGuestGearForm').addEventListener('submit',event=>{event.preventDefault();const f=event.currentTarget;const slots=Array.from({length:7},(_,i)=>f.elements['slot_'+(i+1)].value);const equipped=slots.filter(Boolean);if(new Set(equipped).size!==equipped.length){msg('每種道具只能裝備一格');return;}let saved;try{saved=savePracticeGear(localPreferencesStorage(),{weapon:f.elements.weapon.value,slots});}catch{msg('無法儲存練習配裝：請允許網站儲存後再試。草稿仍保留。');return;}msg('已儲存 '+GUEST_WEAPONS.find(([id])=>id===saved.weapon)[1]+'；下場對戰生效')});
+  const gearForm=$('#xtankGuestGearForm'),moveNote=$('#xtankGuestGearMove');
+  const fields=Array.from({length:7},(_,i)=>gearForm.elements['slot_'+(i+1)]);
+  let draft=gear.slots;
+  for(const [i,field] of fields.entries())field.addEventListener('change',()=>{
+   const item=field.value||null,move=movePracticeItem(draft,i,item);
+   if(!move)return;
+   draft=move.slots;
+   for(const [index,control] of fields.entries())control.value=draft[index]??'';
+   const at='F'+(i+1),from=move.movedFrom===null?null:'F'+(move.movedFrom+1);
+   const name=GUEST_ITEMS.find(([id])=>id===item)?.[1];
+   moveNote.textContent=(from?(move.displaced?from+' 與 '+at+' 已交換':name+' 已從 '+from+' 移到 '+at):
+    (item?at+' 已改為 '+name:at+' 已清空'))+'；儲存後才套用。';
+  });
+  gearForm.addEventListener('submit',event=>{
+   event.preventDefault();
+   const slots=fields.map(field=>field.value),equipped=slots.filter(Boolean);
+   if(new Set(equipped).size!==equipped.length){msg('每種道具只能裝備一格');return;}
+   let saved;
+   try{saved=savePracticeGear(localPreferencesStorage(),{weapon:gearForm.elements.weapon.value,slots});}
+   catch{
+    const error='無法儲存練習配裝：請允許網站儲存後再試。草稿仍保留。';
+    moveNote.textContent=error;msg(error);return;
+   }
+   draft=saved.slots;
+   moveNote.textContent='已儲存配裝；下場對戰生效。';
+   msg('已儲存 '+GUEST_WEAPONS.find(([id])=>id===saved.weapon)[1]+'；下場對戰生效');
+  });
  }else{
   content.innerHTML=nav+'<section id="xtankGuestShop" class="xtank-account-panel"><h2>軍火商城</h2><p>可先查看單機可試用的武器與道具。正式價格、購買金幣扣款與背包入庫需要登入，由伺服器完成，不提供假購買。</p><div class="xtank-card-grid">'+
   [...GUEST_WEAPONS.map(([id,name])=>[id,name,'武器']),...GUEST_ITEMS.map(([id,name])=>[id,name,'道具'])].map(([id,name,category])=>'<article><div class="xtank-guest-stock-heading">'+equipmentIcon(id)+'<h3>'+escaped(name)+'</h3></div><p>'+category+' · '+escaped(id)+'</p><p>正式售價：登入後查看</p></article>').join('')+
