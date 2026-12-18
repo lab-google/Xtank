@@ -520,7 +520,11 @@ function renderBindings(){
   button.type='button';button.className='secondary';button.dataset.bindingAction=action;
   button.textContent=waitingForBinding===action?(action.startsWith('zoom')?'請滾動滑鼠或按鍵…':'請按新按鍵…'):displayCode(bindings[action]);
   button.setAttribute('aria-label','修改'+label+'的快捷鍵');
-  button.addEventListener('click',()=>{waitingForBinding=action;renderBindings()});
+  button.addEventListener('click',()=>{
+   // Some touch browsers do not focus an activated button. Capture belongs
+   // to this control, never to a hidden panel or the next battle.
+   button.focus({preventScroll:true});waitingForBinding=action;renderBindings();
+  });
   row.append(name,button);editor.append(row);
   if(focusedAction===action)button.focus({preventScroll:true});
  }
@@ -532,8 +536,24 @@ el('resetControlBindings')?.addEventListener('click',()=>{
  persistBindings();
  renderBindings();
 });
-window.addEventListener('keydown',event=>{
+function cancelBindingCapture(){
  if(!waitingForBinding)return;
+ waitingForBinding=null;renderBindings();
+}
+function hasBindingCapture(){
+ if(!waitingForBinding)return false;
+ const button=el('controlsEditor').querySelector('[data-binding-action="'+waitingForBinding+'"]');
+ if(button===document.activeElement&&button?.getClientRects().length)return true;
+ cancelBindingCapture();return false;
+}
+// Clicking a non-focusable surface should cancel too. A click on a different
+// binding row still reaches that row and begins its own capture normally.
+for(const type of ['pointerdown','focusin'])document.addEventListener(type,event=>{
+ if(waitingForBinding&&!el('controlsEditor').contains(event.target))cancelBindingCapture();
+},true);
+window.addEventListener('blur',cancelBindingCapture);
+window.addEventListener('keydown',event=>{
+ if(!hasBindingCapture())return;
  if(event.code==='Tab'){waitingForBinding=null;renderBindings();return;}
  event.preventDefault();event.stopImmediatePropagation();
  if(event.code==='Escape'){waitingForBinding=null;renderBindings();return}
@@ -546,7 +566,7 @@ window.addEventListener('keydown',event=>{
 window.addEventListener('wheel',event=>{
  if(!event.deltaY)return;
  const code=event.deltaY<0?'WheelUp':'WheelDown';
- if(waitingForBinding){if(!waitingForBinding.startsWith('zoom'))return;event.preventDefault();event.stopImmediatePropagation();try{bindings=assignBinding(bindings,waitingForBinding,code)}catch{return;}waitingForBinding=null;persistBindings();renderBindings();return;}
+ if(hasBindingCapture()){if(!waitingForBinding.startsWith('zoom'))return;event.preventDefault();event.stopImmediatePropagation();try{bindings=assignBinding(bindings,waitingForBinding,code)}catch{return;}waitingForBinding=null;persistBindings();renderBindings();return;}
  if(!match||paused||resultShown||event.target!==renderer.domElement)return;
  if(code===bindings.zoomIn||code===bindings.zoomOut){event.preventDefault();adjustCameraZoom(code===bindings.zoomIn?-1:1);}
 },{passive:false,capture:true});
