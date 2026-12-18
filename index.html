@@ -108,11 +108,12 @@
           <summary hidden>對戰房間 · 設定與開戰</summary>
           <div class="online-content">
           <h2 hidden>對戰規則與房間設定</h2>
-          <div class="network-grid"><label hidden>對戰模式 <select id="modeSelect">
+          <div class="network-grid"><label>對戰模式 <select id="modeSelect">
             <option value="FFA" hidden>舊版個人混戰</option>
             <option value="TDM" selected>團隊死鬥（自由分隊）</option>
             <option value="FLAG_HOLD">奪旗（紅藍兩隊）</option>
           </select></label>
+            <label>對戰地圖 <select id="lobbyRoomMapPicker"></select></label>
             <label id="playerNameField">你的名稱 <input id="playerName" maxlength="20" value="Player" autocomplete="off"></label>
             <details id="advancedNetworkSetup" class="xtank-network-advanced">
               <summary>進階：連線自架多人伺服器</summary>

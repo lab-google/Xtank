@@ -31,6 +31,18 @@ if(!qa){
  // map settings. A room draft always draws the real room, never Quick Start.
  const mapPreview=$('#mapPreview').closest('.map-preview'),mapAnchor=document.createComment('lobby map position');
  const roomMap=$('#localRoomMap');mapPreview.before(mapAnchor);
+ // The creation form exposes the same map draft as the lobby. The existing
+ // map input remains canonical for preview, quick play, local and LAN build.
+ const mapChoice=$('#mapSelect'),creationMap=$('#lobbyRoomMapPicker');
+ creationMap.replaceChildren(...Array.from(mapChoice.options,option=>option.cloneNode(true)));
+ const syncCreationMap=()=>{creationMap.value=mapChoice.value;};
+ mapChoice.addEventListener('change',syncCreationMap);
+ creationMap.addEventListener('change',()=>{
+  if(mapChoice.value===creationMap.value)return;
+  mapChoice.value=creationMap.value;
+  mapChoice.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ syncCreationMap();
  const syncQuick=()=>{
   quickStart.disabled=start.disabled||!room.hidden||!localRoom.hidden;
   quickActions.hidden=!room.hidden||!localRoom.hidden;pickers.hidden=!room.hidden||!localRoom.hidden;modes.hidden=!room.hidden||!localRoom.hidden;
