@@ -29,7 +29,7 @@ import {radarContact,drawRadarSymbol,drawRadarLegend} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
-import {FLAG_CAPTURE_RADIUS,FLAG_RADAR_LABEL,flagHomeBase,flagHomeGuidance,drawFlagHomeMarker} from './flag-home-base.js';
+import {FLAG_CAPTURE_RADIUS,FLAG_RADAR_LABEL,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch} from './controls.js';
 import * as THREE from 'three';
@@ -1057,7 +1057,10 @@ function handleEvents(events){
     }
     if(e.type==='repair')pulseRing(0x60e2a9,e.x,e.z,.9);
     if(e.type==='boost')pulseRing(0xffdb58,e.x,e.z,.68);
-    if(e.type==='flagScore')pulseRing(e.team===0?0xff655d:0x65a9fc,e.x||WIDTH/2,e.z||DEPTH/2,1.4);
+    if(e.type==='flagScore'&&match?.mode==='FLAG_HOLD'){
+      const capture=flagHomeBase(e.team,WIDTH,DEPTH);
+      if(capture)pulseRing(e.team===0?0xff655d:0x65a9fc,capture.x,capture.z,1.4);
+    }
     if(e.type==='respawn'){
       pulseRing(0x8be4ff,e.x,e.z,1.1);
       // A player may respawn on the opposite edge from their former position.
@@ -1069,8 +1072,6 @@ function handleEvents(events){
       el('statusText').textContent='受到攻擊！';
     }
     if(e.type==='death'&&e.id==='player')el('statusText').textContent='坦克被擊毀 · 等待重生';
-    if(e.type==='flagPickup')el('statusText').textContent=e.id==='player'?'你拿到旗幟！':'有人拿到旗幟！';
-    if(e.type==='flagScore')el('statusText').textContent=e.team===0?'紅隊成功得分！':'藍隊成功得分！';
     const bornAt=performance.now();
     for(let i=effectStart;i<sparks.length;i++){const s=sparks[i];s.bornAt=bornAt;s.updatedAt=bornAt;s.opacity=s.opacity??s.mesh.material.opacity;}
     if(qaEffectCapture&&['fire','beam','hit','explosion','death'].includes(e.type)){
@@ -1301,6 +1302,15 @@ function updateHUD(){
   if(target.textContent!==score.target)target.textContent=score.target;
   target.hidden=!score.target;
   if(clock.textContent!==score.clock)clock.textContent=score.clock;
+  const objective=flagObjectiveHud(match,spectating?null:p);
+  const objectiveHud=el('flagObjectiveHud');
+  objectiveHud.hidden=!objective;
+  if(objective){
+    if(objectiveHud.dataset.phase!==objective.phase)objectiveHud.dataset.phase=objective.phase;
+    const [label,detail]=objectiveHud.children;
+    if(label.textContent!==objective.label)label.textContent=objective.label;
+    if(detail.textContent!==objective.detail)detail.textContent=objective.detail;
+  }else delete objectiveHud.dataset.phase;
   const abilityActive=p.alive&&p.abilityTime>0,abilityDepleted=!abilityActive&&p.hp<=1;
   const abilityDisabled=spectating||paused||!p.alive||abilityDepleted;
   const abilityKey=displayCode(bindings.ability);
@@ -1315,7 +1325,6 @@ function updateHUD(){
     if(button.getAttribute('aria-pressed')!==String(abilityActive))button.setAttribute('aria-pressed',String(abilityActive));
   }
   if(!p.alive)el('statusText').textContent='重生倒數 '+Math.ceil(p.respawn)+' 秒';
-  else if(!spectating&&flagHomeGuidance(match,p)?.carrying&&p.stunTime<=0&&p.slowTime<=0)el('statusText').textContent='已持旗 · 回小地圖的金色房子得分';
   else if(p.abilityTime>0)el('statusText').textContent='特殊技能啟用中 · 消耗能量';
   else if(performance.now()<lastHitUntil)el('statusText').textContent=lastHitText;
   else if(p.stunTime>0)el('statusText').textContent='定身中 '+p.stunTime.toFixed(1)+' 秒';

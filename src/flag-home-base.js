@@ -21,3 +21,22 @@ export function drawFlagHomeMarker(ctx,x,z,carrying){
   ctx.fillStyle=carrying?'#ffda57':'#f2f6fc';ctx.fill();
   ctx.strokeStyle='#092239';ctx.lineWidth=1.5;ctx.stroke();
 }
+
+// Show the objective separately from temporary hit/stun/ability messages.
+// Only describe possession and relationship; no identity or extra location
+// data is shown for a carrier, including carriers hidden by other rules.
+export function flagObjectiveHud(match,viewer=null){
+ const flag=match?.flag;
+ if(match?.mode!=='FLAG_HOLD'||match.ended||!flag)return null;
+ if(flag.respawn>0)return {phase:'reset',label:'旗幟重置中',detail:Math.ceil(flag.respawn)+' 秒後再出現'};
+ if(!flag.holder)return {phase:'ground',label:'旗幟在場上',detail:'看小地圖搶旗'};
+ const carrier=match.tanks?.find(tank=>tank.id===flag.holder);
+ if(!carrier?.alive)return {phase:'taken',label:'旗幟已被取得',detail:''};
+ if(viewer?.id===carrier.id)return {phase:'self',label:'你持旗',detail:'回金色房子得分'};
+ if(viewer?.team===0||viewer?.team===1){
+  if(carrier.team===viewer.team)return {phase:'ally',label:'隊友持旗',detail:'掩護旗手回基地'};
+  if(carrier.team===0||carrier.team===1)return {phase:'enemy',label:'敵方持旗',detail:'阻止旗手回基地'};
+ }
+ if(carrier.team===0||carrier.team===1)return {phase:'held',label:carrier.team===0?'紅隊持旗':'藍隊持旗',detail:''};
+ return {phase:'taken',label:'旗幟已被取得',detail:''};
+}
