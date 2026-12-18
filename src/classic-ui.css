@@ -150,6 +150,26 @@
  #hud .stats{top:6px;left:6px;width:150px;padding:5px;font-size:9px}
  #hud .stats .status{margin:0}
 }
+/* A keyboard window narrower than the classic cockpit still needs the full
+   weapon and item banks. They and the two meters share one flow: wrapped
+   equipment grows its row, and the meters always stay in the row above. */
+@media(pointer:fine) and (max-width:959px){
+ #hud{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:minmax(0,1fr) auto auto;align-items:end;
+  gap:5px 10px;padding:0 8px 10px;
+ }
+ #hud .classic-hud-wing{
+  grid-row:2;position:static;inset:auto;height:auto;min-width:0;max-width:100%;
+ }
+ #hud .classic-hud-left{grid-column:1;justify-self:start}
+ #hud .classic-hud-right{grid-column:2;justify-self:end}
+ #hud .classic-hud-name{display:block;margin-top:2px;overflow-wrap:anywhere}
+ #hud .weapons.classic-weapon-console{
+  grid-area:3 / 1 / 4 / -1;position:static;inset:auto;transform:none;
+  width:min(100%,900px);min-width:0;justify-self:center;
+ }
+}
 @media(max-width:900px){.classic-shop-screen .classic-shop{grid-template-columns:1.2fr 1fr!important}.classic-shop-screen .shop-inventory{grid-column:1/-1}.classic-roster-screen .vehicle-stage{grid-template-columns:1fr!important}.classic-roster-screen .vehicle-sidebar,.classic-roster-screen .vehicle-showcase,.classic-roster-screen .vehicle-detail{grid-column:1;grid-row:auto}.classic-roster-screen .vehicle-showcase{min-height:0!important}.classic-roster-screen .vehicle-detail{max-height:none}.classic-roster-screen .vehicle-create{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.classic-shop-screen .classic-shop{grid-template-columns:1fr!important}.classic-shop-screen .shop-inventory{grid-column:auto}.classic-shop-screen .shop-owned-list{min-height:110px}.classic-roster-screen .vehicle-list{gap:4px!important}.xtank-account-dialog .classic-roster-screen .vehicle-card{min-height:115px!important;grid-template-rows:80px 27px}.classic-roster-screen .vehicle-thumb{height:77px!important}.classic-roster-screen .vehicle-create{grid-template-columns:1fr}.classic-roster-screen .vehicle-create h3{grid-column:auto}.classic-roster-screen .vehicle-stage{gap:6px}}
 
