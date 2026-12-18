@@ -573,7 +573,7 @@ window.addEventListener('keydown',event=>{
  if(event.code==='Escape'){waitingForBinding=null;renderBindings();return}
  if(!isAllowedCode(event.code))return;
  try{bindings=assignBinding(bindings,waitingForBinding,event.code)}catch{return;}
- waitingForBinding=null;keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;
+ waitingForBinding=null;clearFireInput();
  persistBindings();
  renderBindings();
 },true);
@@ -586,8 +586,16 @@ window.addEventListener('wheel',event=>{
 },{passive:false,capture:true});
 renderBindings();
 const abilityInput=createToggleLatch();
-let mouseFireHeld=false,fireHeld=false, fireQueued=false, itemQueue=0, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
+let mouseFireHeld=false,fireQueued=false, itemQueue=0, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
 const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includes(code)&&['Space','ControlLeft'].includes(bindings.fire)&&!Object.entries(bindings).some(([a,k])=>a!=='fire'&&k===code));
+const touchFirePointers=new Set();
+// Each device owns its own held state. An up/cancel from another device
+// must not stop a trigger that is still physically held.
+const hasHeldTrigger=()=>mouseFireHeld||touchFirePointers.size>0||[...keyboard].some(fireKey);
+function clearFireInput(){
+ keyboard.clear();mouseFireHeld=false;touchFirePointers.clear();fireQueued=false;
+ el('touchControls')?.querySelector('[data-touch=fire]')?.classList.remove('pressed');
+}
 const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
 const combatInputReady=()=>!paused&&!resultShown&&!contextLost&&pilotCanAct(match,spectating);
 const useSelectedItem=()=>{if(combatInputReady()&&selectedItem<=7)itemQueue=selectedItem;};
@@ -621,7 +629,7 @@ function closeTouchWeaponPicker(restoreFocus=false){
 }
 function clearBattleInput(){
  closeTouchWeaponPicker();
- keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();touchLook.reset();
+ clearFireInput();itemQueue=0;abilityInput.clear();touchLook.reset();
  document.querySelectorAll('[data-touch].pressed').forEach(button=>button.classList.remove('pressed'));
 }
 function setBattlePaused(value){
@@ -888,7 +896,7 @@ function start({quickPractice=false,repeatQuick=null}={}){
     cameraMode=3;needsSpawnAim=false;
     fpsYaw=headingToward(match.tanks[0].x,match.tanks[0].z,WIDTH/2,DEPTH*.36);
     refreshFirstPersonModel(match.tanks[0].kind);showCameraMode();
-   resultShown=false;accum=0;keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
+   resultShown=false;accum=0;clearFireInput();itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
     el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;el('pauseBadge').hidden=true;
     camera.position.set(match.tanks[0].x,1.2,match.tanks[0].z+.8);cameraTarget.set(match.tanks[0].x,1.2,match.tanks[0].z-15);
     viewUpdate(0);renderer.render(scene,camera);
@@ -1246,13 +1254,13 @@ function tick(dt){
     if(networkAccumulator>=.05){
       networkAccumulator=0;
       const ability=abilityInput.consume();
-      online.send({type:'INPUT',seq:++networkSeq,dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(fireHeld||fireQueued),
+      online.send({type:'INPUT',seq:++networkSeq,dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(hasHeldTrigger()||fireQueued),
         weapon:weaponKeys[selectedWeapon],item:active?itemQueue:0,ability:active&&ability});
       itemQueue=0;fireQueued=false;
     }
   }else{
     const ability=abilityInput.consume();
-    const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(fireHeld||fireQueued),item:active?itemQueue:0,ability:active&&ability});
+    const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(hasHeldTrigger()||fireQueued),item:active?itemQueue:0,ability:active&&ability});
     itemQueue=0;fireQueued=false;sampleProjectilePaths(performance.now());handleEvents(events);
     if(match.ended)showResult();
   }
@@ -1547,7 +1555,7 @@ document.addEventListener('xtank-player-preferences',event=>{
    const playerId=window.xtankAccount?.getSignedInPlayerId?.()??null;
    let pending=null;try{if(playerId)pending=JSON.parse(localStorage.getItem('xtankPendingBindings:'+playerId)||'null');}catch{}
    bindings=normalizeBindings(pending||settings.keybindings);
-   keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;waitingForBinding=null;
+   clearFireInput();waitingForBinding=null;
    try{saveBindings(window.localStorage,bindings,playerId)}catch{}
    if(pending)persistBindings();
    renderBindings();
@@ -1720,7 +1728,7 @@ function onlineMessage(msg){
  if(msg.type==='ROUND_ABORTED'){
   paused=true;resultShown=false;match=null;networkSlot=null;
   officialRound=false;roundSettlementSaved=false;
-  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();
+  clearFireInput();itemQueue=0;abilityInput.clear();
   el('hud').hidden=true;el('battleChat').hidden=true;
   hideBattleResult();el('startMenu').hidden=false;
   el('networkLobby').hidden=false;el('pauseBadge').hidden=true;
@@ -1876,7 +1884,7 @@ function onlineMessage(msg){
   match.tanks=[];match.projectiles=[];
   match.mode=msg.mode||match.mode;
   paused=false;resultShown=false;accum=0;
-  keyboard.clear();mouseFireHeld=false;fireHeld=false;fireQueued=false;itemQueue=0;abilityInput.clear();
+  clearFireInput();itemQueue=0;abilityInput.clear();
   selectedWeapon=officialWeaponAllowlist?Math.max(0,weaponKeys.findIndex(k=>officialWeaponAllowlist.has(k))):0;selectedItem=1;
   el('hudCollisionUpgrade').hidden=true;
   el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;
@@ -2105,9 +2113,9 @@ window.addEventListener('keydown',e=>{
   for(let index=1;index<=7;index++)if(e.code===bindings['item'+index])selectedItem=index;
   if(e.code===bindings.useItem&&!e.repeat)useSelectedItem();
   if(e.code===bindings.ability)abilityInput.press();
-  if(fireKey(e.code)){fireHeld=true;fireQueued=true;}
+  if(fireKey(e.code))fireQueued=true;
 });
-window.addEventListener('keyup',e=>{keyboard.delete(e.code);if(fireKey(e.code))fireHeld=mouseFireHeld||[...keyboard].some(fireKey);});
+window.addEventListener('keyup',e=>keyboard.delete(e.code));
 
 /* Touch buttons update the same keyboard and fire state as desktop inputs. */
 for(const button of document.querySelectorAll('[data-touch]')){
@@ -2123,17 +2131,21 @@ for(const button of document.querySelectorAll('[data-touch]')){
   });
   continue;
  }
- const release=()=>{
+ const release=event=>{
+  if(action==='fire'){
+   touchFirePointers.delete(event.pointerId);
+   if(!touchFirePointers.size)button.classList.remove('pressed');
+   return;
+  }
   button.classList.remove('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.delete(bindings[action]);
-  if(action==='fire')fireHeld=false;
  };
  button.addEventListener('pointerdown',event=>{
   if(!match||resultShown||(action==='camera'?paused:action!=='pause'&&!combatInputReady()))return;
   event.preventDefault();button.setPointerCapture?.(event.pointerId);
   button.classList.add('pressed');
   if(['forward','backward','left','right'].includes(action))keyboard.add(bindings[action]);
-  if(action==='fire'&&!paused){fireHeld=true;fireQueued=true;}
+  if(action==='fire'&&!paused){touchFirePointers.add(event.pointerId);fireQueued=true;}
   if(action==='camera')cycleCamera();
   if(action==='nextItem'){
    const tank=match.tanks[0],slots=tank?.itemSlots??DEFAULT_ITEM_SLOTS;
@@ -2189,8 +2201,8 @@ renderer.domElement.addEventListener('click',event=>{
   try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch{}
  }
 });
-renderer.domElement.addEventListener('mousedown',e=>{if(!combatInputReady())return;if(e.button===0){mouseFireHeld=true;fireHeld=true;fireQueued=true;}if(e.button===2){e.preventDefault();useSelectedItem();}});
-window.addEventListener('mouseup',e=>{if(e.button===0){mouseFireHeld=false;fireHeld=[...keyboard].some(fireKey);}});
+renderer.domElement.addEventListener('mousedown',e=>{if(!combatInputReady())return;if(e.button===0){mouseFireHeld=true;fireQueued=true;}if(e.button===2){e.preventDefault();useSelectedItem();}});
+window.addEventListener('mouseup',e=>{if(e.button===0)mouseFireHeld=false;});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 function onWindowUnfocused(){
  clearBattleInput();battleAudio.stopDrive();
