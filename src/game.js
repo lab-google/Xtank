@@ -512,6 +512,7 @@ const readRotationBlocked=()=>blocksPortraitBattle({
  screenType:window.screen?.orientation?.type,legacyAngle:window.orientation
 });
 const rotationDialog=el('battleRotationDialog'),rotationBack=el('battleRotationBack');
+const rotationLobbyHint=el('mobileLandscapeHint'); // The flat local QA launcher has no lobby-only text.
 let rotationBlocked=readRotationBlocked(),rotationPromptRequested=false,rotationInputHeld=false,rotationSoloHeld=false;
 function syncBattleRotation(){
  rotationBlocked=readRotationBlocked();
@@ -524,7 +525,7 @@ function syncBattleRotation(){
   if(hold.inputHeld&&document.pointerLockElement)document.exitPointerLock();
  }
  rotationInputHeld=hold.inputHeld;rotationSoloHeld=hold.soloHeld;
- el('mobileLandscapeHint').hidden=!rotationBlocked;
+ if(rotationLobbyHint)rotationLobbyHint.hidden=!rotationBlocked;
  const open=rotationBlocked&&(active||rotationPromptRequested);
  if(open){
   const text=!active?'轉成橫向後，再按開始對戰。':online
