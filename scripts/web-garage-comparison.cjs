@@ -111,20 +111,34 @@ const port=process.env.XTANK_QA_PORT||'4265',url='http://127.0.0.1:'+port+'/Xtan
    await p.locator('#startButton').click();
    await p.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.3);
    const played=await p.evaluate(()=>window.xtankDiagnostics().match.tanks.find(t=>t.id==='player').kind);
+   // Reload after an actual match: a comparison is not a save, while an
+   // explicitly selected guest type must still drive the next real battle.
+   await p.reload({waitUntil:'domcontentloaded'});
+   await p.locator('#xtankGuestContinue').click();
+   await p.locator('#lobbyVehicleName').filter({hasText:'M-TANK'}).waitFor();
+   await p.locator('#hubGarageButton').click();
+   await p.locator('#xtankGaragePreview select').waitFor();
+   assert.match(await p.locator('#xtankGuestActiveTank').innerText(),/M-TANK/);
+   await p.locator('#xtankGaragePreview select').selectOption('S');
+   assert.match(await p.locator('#xtankGuestActiveTank').innerText(),/M-TANK/);
+   await p.locator('#xtankGuestGaragePractice').click();
+   await p.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.3);
+   const replayed=await p.evaluate(()=>window.xtankDiagnostics().match.tanks.find(t=>t.id==='player').kind);
+   assert.equal(await p.evaluate(()=>localStorage.getItem('xtank_auth_session_v1')),null);
    assert.deepEqual(errors,[]);
-   result.push({width:viewport.width,comparison,reset,played});
-   console.log(viewport.width+'px actual battle tank '+played);
+   result.push({width:viewport.width,comparison,reset,played,replayed});
+   console.log(viewport.width+'px actual battle tanks '+played+' → '+replayed+' after reload');
    await p.close();
   }
   console.log(JSON.stringify(result));
-  for(const {width,comparison,reset,played} of result){
+  for(const {width,comparison,reset,played,replayed} of result){
    assert.equal(comparison.angle,'rear');assert.equal(comparison.pressed,'true');
    assert.equal(comparison.selector,'M');assert.equal(comparison.sameCanvas,true);assert.equal(comparison.canvasCount,1);
    assert.ok(comparison.vwidth>100&&comparison.vheight>100);
    if(width===1366)assert.equal(comparison.focused,'M');
    assert.deepEqual(reset,{angle:null,selector:'M',oldCanvasConnected:false,count:1});
-   assert.equal(played,'M');
+   assert.equal(played,'M');assert.equal(replayed,'M');
   }
-  console.log('PASS fixed angle, guest keyboard focus, one unchanged canvas, normal reopen reset and actual tank in play');
+  console.log('PASS fixed angle, guest keyboard focus, one unchanged canvas, normal reopen reset and actual tank in play across reload');
  }finally{await browser?.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1});

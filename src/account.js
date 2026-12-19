@@ -6,6 +6,7 @@ import {loadBindings} from './controls.js';
 import {TANKS,WEAPONS,ITEMS} from './simulation.js';
 import {equipmentIcon} from './equipment-icon.js';
 import {GUEST_ITEMS,GUEST_WEAPONS,movePracticeItem,readPracticeGear,savePracticeGear} from './guest-gear.js';
+import {readGuestVehicle,saveGuestVehicle} from './guest-vehicle.js';
 import {parseRecoveryCallback,validateRecoveryPasswords} from './auth-recovery.js';
 import {authErrorMessage,validateRegistration,isAlreadyRegistered} from './auth-flow.js';
 import {createSessionTokenProvider,createSharedTokenProvider} from './session-refresh.js';
@@ -93,6 +94,14 @@ let rosterDraftKind='X',rosterCreating=false,rosterNicknameDraft=null;
 let recovery=parseRecoveryCallback(window.location.hash);
 if(recovery)history.replaceState(null,'',location.pathname+location.search);
 try{session=JSON.parse(localStorage.getItem(storeKey)||'null')}catch{session=null}
+const guestVehicleField=$('#tankSelect');
+function restoreGuestVehicle(){
+ const kind=readGuestVehicle(localPreferencesStorage());
+ if(kind&&guestVehicleField&&Array.from(guestVehicleField.options).some(option=>option.value===kind))guestVehicleField.value=kind;
+}
+guestVehicleField?.addEventListener('change',()=>{
+ if(qaGuest&&!session?.access_token)saveGuestVehicle(localPreferencesStorage(),guestVehicleField.value);
+});
 const launch=$('#startMenu .panel');
 if(!launch)throw Error('Missing start menu for account hub');
 const open=$('#xtankAccountOpen')||document.createElement('button');
@@ -278,6 +287,7 @@ function authView(){
  $('#xtankAnonymousAccount').hidden=!localQaGuest;
  $('#xtankGuestContinue').addEventListener('click',()=>{
   if(session?.access_token)return;
+  if(!qaGuest)restoreGuestVehicle();
   qaGuest=true;tab='home';gate();hide();
   document.dispatchEvent(new CustomEvent('xtank-guest-entered'));
  });
@@ -438,7 +448,7 @@ function recoveryView(){
 function guestPanel(){
  const nav='<nav class="xtank-account-nav"><button data-guest-tab="garage">機庫選車</button><button data-guest-tab="inventory">練習裝備</button><button data-guest-tab="shop">軍火商城</button><button data-guest-tab="home">正式登入</button></nav>';
  if(tab==='garage'){
-  content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>預覽不會換車；按「選用」才套用到下一場單機對戰。可拖曳旋轉預覽，正式升級需登入。</p>'+
+  content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>預覽不會換車；按「選用」才換車，出戰車型只記在這個瀏覽器。可拖曳旋轉預覽，正式升級需登入。</p>'+
    '<div class="xtank-guest-tank-choice"><strong id="xtankGuestActiveTank" aria-live="polite"></strong><button id="xtankGuestUsePreview" class="primary" type="button" disabled>選用預覽車型</button></div>'+
    '<div class="xtank-guest-practice-entry"><button id="xtankGuestGaragePractice" type="button" aria-describedby="xtankGuestGaragePracticeHint">試開 1 分鐘</button>'+
    '<small id="xtankGuestGaragePracticeHint">用目前出戰的坦克對 1 台 AI。不改大廳設定，也不計正式戰績。</small></div>'+
@@ -462,12 +472,13 @@ function guestPanel(){
   };
   const selectPracticeTank=kind=>{
    if(!Object.hasOwn(TANKS,kind))return;
-   if(practiceTank.value!==kind){
-    practiceTank.value=kind;
-    practiceTank.dispatchEvent(new Event('change',{bubbles:true}));
-   }
+   practiceTank.value=kind;
+   // The same guest Select also drives the lobby and explicit rematch choice.
+   // Events from previewRoot's separate model select never enter this path.
+   practiceTank.dispatchEvent(new Event('change',{bubbles:true}));
    syncChoice();
-   msg('已選用 '+kind+'-TANK');
+   const remembered=readGuestVehicle(localPreferencesStorage())===kind;
+   msg('已選用 '+kind+'-TANK。'+(remembered?'這個瀏覽器會記住。':'瀏覽器未儲存，本頁練習仍可使用。'));
   };
   try{disposeGaragePreview=mountGaragePreview(previewRoot,practiceTank.value,syncChoice)}
   catch(error){previewRoot.textContent='此裝置無法啟動預覽：'+error.message}
@@ -931,4 +942,7 @@ function vehicleCreateView(){
  $('#vehicleCreate').onsubmit=e=>{e.preventDefault();if(vehicles.length>=20){msg('每個帳號最多建立 20 台坦克');return;}const kind=rosterDraftKind;run(async()=>{const existing=new Set(vehicles.map(v=>v.vehicle_id));const result=await vehicleRpc('create',{name:kind+'-TANK',tank_id:kind});rosterCreating=false;await reload();const index=vehicles.findIndex(v=>v.vehicle_id===result?.vehicle_id||!existing.has(v.vehicle_id));if(index>=0){focusVehicleId=vehicles[index].vehicle_id;rosterPage=Math.floor(index/4);}draw();msg('坦克已建立');});};
 }
 
-if(!qaGuest){gate();show();}else document.body.classList.remove('xtank-boot');
+if(!qaGuest){gate();show();}else{
+ if(!session?.access_token)restoreGuestVehicle();
+ document.body.classList.remove('xtank-boot');
+}
