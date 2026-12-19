@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CAMERA_VIEWS,cameraPose,normalizeAimYaw,headingToward} from '../src/camera-presets.js';
+import {CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from '../src/camera-presets.js';
 test('classic chase, near and overhead pilot cameras follow aim',()=>{
  const player={x:24,z:16,yaw:0,aimYaw:0};
  assert.equal(Object.keys(CAMERA_VIEWS).length,3);
@@ -49,3 +49,26 @@ test('chase camera stays before a wall and retains the aim target',()=>{
 });
 
 test('third-person zoom changes distance and height, remains bounded; cockpit unchanged',()=>{const p={x:24,z:16,aimYaw:0};for(const mode of [2,3]){const close=cameraPose(p,mode,null,.6),far=cameraPose(p,mode,null,1.8);assert.ok(far.position.z>close.position.z);assert.ok(far.position.y>close.position.y);assert.deepEqual(cameraPose(p,mode,null,999),cameraPose(p,mode,null,2));}assert.deepEqual(cameraPose(p,4,null,2),cameraPose(p,4,null,.55));});
+
+test('actual overhead arm stays outside a tall round cup and keeps its height',()=>{
+ const player={x:75,z:150},cup={type:'circle',x:56.25,z:150,r:14.375,height:35};
+ const blocked={x:67,y:10,z:150};
+ const camera=clipOverheadCamera(player,blocked,[cup]);
+ assert.ok(Math.abs(camera.x-(cup.x+cup.r+.36))<1e-7);
+ assert.equal(camera.z,blocked.z);assert.equal(camera.y,blocked.y);
+ const beyond={x:40,y:10,z:150};
+ assert.deepEqual(clipOverheadCamera(player,beyond,[cup]),camera,'do not tunnel through a circle to a clear endpoint');
+ assert.equal(clipOverheadCamera(player,blocked,[{...cup,height:5}]),blocked,'low scenery does not reduce arm length');
+ assert.equal(clipOverheadCamera(player,blocked,[{...cup,z:100}]),blocked,'free-space pose remains unchanged');
+});
+
+test('overhead lens sweeps the nearest expanded edge, including directly parallel arms',()=>{
+ const p={x:10,z:10},pose={x:10,y:8,z:2};
+ const farther={type:'box',x1:8,x2:12,z1:2,z2:4,height:9};
+ const nearer={type:'box',x1:8,x2:12,z1:5,z2:6,height:12};
+ assert.deepEqual(clipOverheadCamera(p,pose,[farther,nearer]),{x:10,y:8,z:6.36});
+ const side={...nearer,x1:12,x2:15};
+ assert.equal(clipOverheadCamera(p,pose,[side]),pose);
+ const wide={...nearer,x1:10.2};
+ assert.equal(clipOverheadCamera(p,pose,[wide]).z,6.36,'a grazing edge still clears the camera volume');
+});

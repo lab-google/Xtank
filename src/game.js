@@ -5,7 +5,7 @@ import {battleAudio} from './audio.js';
 import {eventAudibility} from './engine-audio.js';
 import {normalizeSensitivity,normalizeVolume,normalizeWheelZoom,wheelZoomLogStep,readInputPreference,saveInputPreference,aimDelta} from './input-preferences.js';
 import {version as appVersion} from '../package.json';
-import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,normalizeAimYaw,headingToward} from './camera-presets.js';
+import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
 import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
 import {quickPracticeRules} from './quick-practice.js';
@@ -714,6 +714,10 @@ function updateFollowCamera(player,dt){
  cameraTarget.lerp(target,Math.min(1,dt*5.2));
  if(cameraMode===4||cameraMode===3){camera.position.copy(desired);cameraTarget.copy(target);camera.lookAt(target);return;}
  camera.position.lerp(desired,Math.min(1,dt*7));
+ // Clamp the frame after smoothing too: an interpolated camera can enter
+ // a solid even when its nominal pose and eventual endpoint are clear.
+ const safe=clipOverheadCamera(player,camera.position,match?.obstacles);
+ camera.position.set(safe.x,safe.y,safe.z);
  camera.lookAt(cameraTarget);
 }
 const allWeaponKeys=Object.keys(WEAPONS);

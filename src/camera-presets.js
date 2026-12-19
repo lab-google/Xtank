@@ -41,6 +41,39 @@ function chaseDistance(player,dx,dz,distance,arena,height){
  }
  return distance;
 }
+// A third-person overhead lens needs a little volume, not just a point:
+// test a horizontal arm to the actual rendered position. Keeping the sweep
+// at the already interpolated height lets the camera clear low scenery.
+const OVERHEAD_LENS_CLEARANCE=.36;
+function lensObstacleEntry(x,z,dx,dz,obstacle){
+ const p=OVERHEAD_LENS_CLEARANCE;
+ if(obstacle.type==='circle'){
+  const a=dx*dx+dz*dz,qx=x-obstacle.x,qz=z-obstacle.z;
+  const b=qx*dx+qz*dz,r=obstacle.r+p,c=qx*qx+qz*qz-r*r;
+  if(c<=0)return 0;
+  const d=b*b-a*c;
+  if(b>=0||d<0)return 1;
+  return Math.min(1,(-b-Math.sqrt(d))/a);
+ }
+ let entry=0,exit=1;
+ for(const [origin,delta,low,high] of [[x,dx,obstacle.x1-p,obstacle.x2+p],[z,dz,obstacle.z1-p,obstacle.z2+p]]){
+  if(Math.abs(delta)<1e-8){if(origin<low||origin>high)return 1;continue;}
+  const a=(low-origin)/delta,b=(high-origin)/delta;
+  entry=Math.max(entry,Math.min(a,b));exit=Math.min(exit,Math.max(a,b));
+  if(entry>exit)return 1;
+ }
+ return entry;
+}
+export function clipOverheadCamera(player,position,obstacles){
+ const dx=position.x-player.x,dz=position.z-player.z;
+ if(!obstacles?.length||Math.hypot(dx,dz)<1e-8)return position;
+ let max=1;
+ for(const obstacle of obstacles){
+  if(position.y>obstacle.height+OVERHEAD_LENS_CLEARANCE)continue;
+  max=Math.min(max,lensObstacleEntry(player.x,player.z,dx,dz,obstacle));
+ }
+ return max===1?position:{x:player.x+max*dx,y:position.y,z:player.z+max*dz};
+}
 export function cameraPose(player,mode,arena=null,zoom=1){
  if(!CAMERA_MODES.includes(mode))throw Error('INVALID_CAMERA_MODE');
  const base=CAMERA_VIEWS[mode],scale=mode===4?1:Math.max(.55,Math.min(2,Number.isFinite(zoom)?zoom:1));
