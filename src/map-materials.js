@@ -4,8 +4,16 @@ import * as THREE from 'three';
 // material definitions work in Node geometry checks and browser rendering.
 // Shared immutable texture sources avoid duplicating HD pixel data per obstacle.
 const atlases=new Map();
-export const mapTextureResolution=kind=>['marble','marble-dark','steelplate','armorplate','wood'].includes(kind)?1024:kind==='stone'?512:256;
+export const mapTextureResolution=kind=>['marble','marble-dark','steelplate','armorplate','railway-armor','wood'].includes(kind)?1024:kind==='stone'?512:256;
 const clamp=(v)=>Math.max(0,Math.min(255,Math.round(v)));
+// Reserve protected UV ranges in the existing 1024² material pair. Long
+// faces still repeat their steel seams every eight world units, not once
+// per whole obstacle, while an end face uses its own unclipped panel.
+const railAtlas=Object.freeze({split:.75,sideStart:.008,sideSpan:.722,endStart:.77,endSpan:.21,endV:.03,endHeight:.94});
+export function railwayArmorUV(u,v,end=false){
+ return end?[railAtlas.endStart+u*railAtlas.endSpan,railAtlas.endV+v*railAtlas.endHeight]:[railAtlas.sideStart+u*railAtlas.sideSpan/5,v];
+}
+const unit=v=>Math.max(0,Math.min(1,v));
 const hash=(x,y)=>{
  let n=Math.imul(x+101,374761393)+Math.imul(y+71,668265263);
  n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;
@@ -28,7 +36,9 @@ function atlas(kind){
  if(atlases.has(kind))return atlases.get(kind);
  const N=mapTextureResolution(kind),pixels=new Uint8Array(N*N*4),height=new Uint8Array(N*N*4);
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-  const u=x/N,v=y/N,a=noise(u*8,v*8,8)-.5,b=noise(u*32,v*32,32)-.5,c=hash(x,y)-.5;
+  const column=x/N,row=y/N,rail=kind==='railway-armor',railEnd=rail&&column>=railAtlas.split;
+  const u=rail&&!railEnd?(column-railAtlas.sideStart)*5/railAtlas.sideSpan:column,v=row;
+  const a=noise(u*8,v*8,8)-.5,b=noise(u*32,v*32,32)-.5,c=hash(x,y)-.5;
   let shade=0,relief=0,rgb=null;
   if(kind==='wood'){
    // Grain flows around irregular, elongated growth bands rather than a
@@ -74,10 +84,26 @@ function atlas(kind){
     rgb=[224-mineral+grain,222-mineral+grain,214-mineral*.90+grain];
    }
    relief=b*5-vein*4;
-  }else if(kind==='armorplate'){
+  }else if(railEnd){
+   const x=unit((column-railAtlas.endStart)/railAtlas.endSpan),y=unit((row-railAtlas.endV)/railAtlas.endHeight);
+   // From the dark foot up: recessed kick plate, rolled transverse steel
+   // beam, one inset plate. Bolt rows belong to the end, not the running lane.
+   const railFoot=y<.105,beam=y>=.135&&y<=.285;
+   const edge=Math.min(Math.abs(y-.113),Math.abs(y-.303));
+   const seam=Math.exp(-edge*217),bead=Math.exp(-((y-.278)**2)/.00013);
+   const rx=Math.min(Math.abs(x-.17),Math.abs(x-.39),Math.abs(x-.61),Math.abs(x-.83));
+   const bolt=Math.hypot(rx*1.5,(y-.205)*.86),boltDome=Math.sqrt(Math.max(0,1-(bolt/.028)**2));
+   const gasket=Math.exp(-((bolt-.032)**2)/.000040);
+   const scuff=Math.max(0,noise(x*8,y*24,32)-.65)*19,brush=Math.max(0,b)*12;
+   const patina=a*16+b*13+c*5+scuff+brush;
+   const base=railFoot?[117,129,135]:beam?[215,221,219]:[180,193,201];
+   const highlight=bead*37+boltDome*53-gasket*27-seam*34;
+   rgb=base.map(t=>t+patina+highlight);
+   relief=b*14+c*3+bead*58+boltDome*68-gasket*36-seam*48;
+  }else if(kind==='armorplate'||rail){
    // Large individual steel panels, machined seams, round raised rivets,
    // directional wear and edge grime. Relief is independent of color.
-   const sx=u*2%1,sy=v*2%1,edge=Math.min(sx,sy,1-sx,1-sy);
+   const sx=u*2-Math.floor(u*2),sy=v*2%1,edge=Math.min(sx,sy,1-sx,1-sy);
    const rivet=Math.hypot(Math.min(Math.abs(sx-.085),Math.abs(sx-.915)),Math.min(Math.abs(sy-.085),Math.abs(sy-.915)));
    const dome=rivet<.038?Math.sqrt(Math.max(0,1-(rivet/.038)**2)):0;
    const recess=Math.exp(-Math.pow((rivet-.045)/.011,2));

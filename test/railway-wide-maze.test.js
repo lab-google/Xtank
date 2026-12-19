@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createClassicObstacle,createRailwayMazeVisual} from '../src/classic-map-art.js';
 import {Game,MAPS,WIDTH,DEPTH,initialTankLayout,flagSpawnCandidates,isWalkable} from '../src/simulation.js';
+import {railwayArmorUV} from '../src/map-materials.js';
+import {railwayArmorProfile} from '../src/classic-map-volumes.js';
 import {planGroundRoute,walkableSegment} from '../src/navigation.js';
 const obstacles=MAPS.railway.obstacles;
 const gap=(a,b)=>Math.hypot(Math.max(a.x1-b.x2,b.x1-a.x2,0),Math.max(a.z1-b.z2,b.z1-a.z2,0));
@@ -63,12 +65,12 @@ test('33 railway armour solids render in four shared-material batches without ge
   assert.equal([...mats][0].vertexColors,true);
   const palette=new Set();
   for(const m of merged.children){
-   const pos=m.geometry.getAttribute('position'),col=m.geometry.getAttribute('color');
+   const pos=m.geometry.getAttribute('position'),col=m.geometry.getAttribute('color'),uv=m.geometry.getAttribute('uv');
    assert.equal(col.count,pos.count);
    for(let i=0;i<col.count;i++){
-    const values=[col.getX(i),col.getY(i),col.getZ(i)];
-    assert.ok(values.every(v=>Number.isFinite(v)&&v>=.7&&v<=1));
-    palette.add(values.map(v=>v.toFixed(2)).join(','));
+    const values=[col.getX(i),col.getY(i),col.getZ(i)],end=uv.getX(i)>.75;
+    assert.ok(values.every(v=>Number.isFinite(v)&&(end?v>=1.80&&v<=2.79:v>=.7&&v<=1)));
+    if(!end)palette.add(values.map(v=>v.toFixed(2)).join(','));
    }
   }
   assert.ok(palette.size>=4,'maze must retain distinguishable steel styles');
@@ -76,4 +78,49 @@ test('33 railway armour solids render in four shared-material batches without ge
   for(const m of merged.children)m.geometry.dispose();
   for(const m of mats){m.map.dispose();m.bumpMap.dispose();m.dispose();}
  }
+});
+
+
+test('end plate art uses only the original terminal faces of both railway orientations',()=>{
+ let orientations=new Set();
+ for(const o of obstacles){
+  const {alongZ,length,points}=railwayArmorProfile(o);
+  orientations.add(alongZ);
+  const {geometry,material}=createClassicObstacle('railway',o).children[0];
+  const pos=geometry.getAttribute('position'),norm=geometry.getAttribute('normal'),uv=geometry.getAttribute('uv');
+  const widths=points[1][0]-points[0][0];
+  let caps=0;
+  assert.equal(pos.count,60);
+  for(let i=0;i<pos.count;i++){
+   const normal=alongZ?norm.getZ(i):norm.getX(i),long=alongZ?pos.getZ(i):pos.getX(i);
+   const side=alongZ?pos.getX(i):pos.getZ(i),y=pos.getY(i);
+   assert.ok(Object.is(uv.getX(i)>.75,Math.abs(normal)>.99));
+   if(Math.abs(normal)>.99){
+    assert.ok(Math.abs(long-normal*length/2)<.001);
+    const [u,v]=railwayArmorUV((side-points[0][0])/widths,y/o.height,true);
+    assert.ok(Math.abs(uv.getX(i)-u)<.00001&&Math.abs(uv.getY(i)-v)<.00001);
+    caps++;
+   }
+  }
+  assert.equal(caps,24,'exactly two existing terminal faces');
+  assert.equal(material.map.image.width,1024);
+  assert.equal(material.map.image.height,1024);
+  assert.equal(material.bumpMap.image.width,1024);
+  assert.equal(material.emissive.getHex(),0,'do not illuminate the adjacent lane');
+  geometry.dispose();material.map.dispose();material.bumpMap.dispose();material.dispose();
+ }
+ assert.equal(orientations.size,2);
+});
+
+test('the railway end atlas has a rolled beam, recessed foot and visible fasteners',()=>{
+ const {geometry,material}=createClassicObstacle('railway',obstacles[0]).children[0];
+ try{
+  function at(texture,x,y){
+   const [u,v]=railwayArmorUV(x,y,true),{data,width,height}=texture.image;
+   return data[(Math.round(v*height)*width+Math.round(u*width))*4];
+  }
+  const foot=at(material.map,.25,.061),body=at(material.map,.25,.58),beam=at(material.map,.25,.267);
+  assert.ok(foot+35<body&&body+25<beam,[foot,body,beam].join(' / '));
+  assert.ok(at(material.bumpMap,.39,.205)-at(material.bumpMap,.50,.205)>35,'baked fasteners have independent relief');
+ }finally{geometry.dispose();material.map.dispose();material.bumpMap.dispose();material.dispose();}
 });

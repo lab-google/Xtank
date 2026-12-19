@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {applyMapFinish} from './map-materials.js';
+import {applyMapFinish,railwayArmorUV} from './map-materials.js';
 import {isClassicMap} from './classic-maps.js';
 import {classicSolidLayers,hasSteppedRoof,railwayArmorProfile,hasContinuousRoof,continuousRoofRings} from './classic-map-volumes.js';
 const mat=(color,roughness=.72,metalness=.04)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -206,29 +206,45 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
  }
  return g;
 }
+const railwayTones=Object.freeze({
+ freight:[.99,.83,.72],wagon:[.90,.94,.83],coach:[.82,.93,1],locomotive:[.72,.80,.91],station:[1,.96,.85]
+});
+function railwaySteelMaterial(){
+ const steel=applyMapFinish(mat(0x707c85,.77,.34),'railway-armor',{bump:.13});
+ steel.vertexColors=true;
+ return steel;
+}
 function railwayArmor(g,o,sharedSteel=null){
  const profile=railwayArmorProfile(o),{alongZ,length,points}=profile;
- const vertices=[],uvs=[],center=new THREE.Vector3(0,o.height*.45,0);
+ const vertices=[],uvs=[],colors=[],center=new THREE.Vector3(0,o.height*.45,0);
+ const tint=railwayTones[o.style]||[.92,.92,.92];
  const point=(p,end)=>new THREE.Vector3(alongZ?p[0]:end,p[1],alongZ?end:p[0]);
  // Triangulate each face separately: planar normals, real slopes, no stairs.
  // UV dimensions are measured in world units rather than stretching a single image.
- function face(vs,uv){
+ function face(vs,uv,end=false){
+  // The unlit cap must read independently from the key-lit slope; correct
+  // its reflectance locally without adding illumination or a glow effect.
+  const tone=end?tint.map((c,i)=>c*[2.78,2.72,2.55][i]):tint;
   const normal=vs[1].clone().sub(vs[0]).cross(vs[2].clone().sub(vs[0]));
   const middle=vs.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).divideScalar(vs.length);
   const reverse=normal.dot(middle.sub(center))<0;
   for(let j=1;j<vs.length-1;j++)for(const k of reverse?[0,j+1,j]:[0,j,j+1]){
-   vertices.push(vs[k].x,vs[k].y,vs[k].z);uvs.push(...uv[k]);
+   vertices.push(vs[k].x,vs[k].y,vs[k].z);uvs.push(...railwayArmorUV(...uv[k],end));colors.push(...tone);
   }
  }
  for(let i=0;i<points.length;i++){
   const p=points[i],q=points[(i+1)%points.length],span=Math.hypot(q[0]-p[0],q[1]-p[1]);
   face([point(p,-length/2),point(p,length/2),point(q,length/2),point(q,-length/2)],[[0,0],[length/16,0],[length/16,span/16],[0,span/16]]);
  }
- for(const end of [-length/2,length/2])face(points.map(p=>point(p,end)),points.map(p=>[(p[0]-points[0][0])/16,p[1]/16]));
+ const fullWidth=points[1][0]-points[0][0];
+ for(const end of [-length/2,length/2]){
+  face(points.map(p=>point(p,end)),points.map(p=>[(p[0]-points[0][0])/fullWidth,p[1]/o.height]),true);
+ }
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
- geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeVertexNormals();
- const steel=sharedSteel||applyMapFinish(mat(0x707c85,.77,.34),'armorplate',{bump:.13});
+ geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+ geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
+ const steel=sharedSteel||railwaySteelMaterial();
  const solid=mesh(g,geometry,steel,0,0,0);solid.name='railway-sloped-armor';solid.userData.railwayProfile=profile;
  return g;
 }
@@ -237,20 +253,11 @@ function railwayArmor(g,o,sharedSteel=null){
 // continues to use each original authoritative box/profile independently.
 export function createRailwayMazeVisual(obstacles){
  const root=new THREE.Group();root.name='railway-static-maze';root.userData.collidable=true;
- const shared=applyMapFinish(mat(0x707c85,.77,.34),'armorplate',{bump:.13});
- shared.vertexColors=true;
+ const shared=railwaySteelMaterial();
  const quadrants=new Map();
  for(const o of obstacles){
   const g=createClassicObstacle('railway',o,shared),solid=g.children[0];
   const geometry=solid.geometry;
-  // Stable per-structure steel tones based on its authoritative height
-  // and style. Symmetric counterparts remain identical, one shared material
-  // and the same four draw batches; no new collision or geometry.
-  const tones={freight:[.99,.83,.72],wagon:[.90,.94,.83],coach:[.82,.93,1],locomotive:[.72,.80,.91],station:[1,.96,.85]};
-  const tint=tones[o.style]||[.92,.92,.92],count=geometry.getAttribute('position').count;
-  const colors=new Float32Array(count*3);
-  for(let i=0;i<count;i++)colors.set(tint,i*3);
-  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
   geometry.translate(g.position.x,0,g.position.z);
   const key=(g.position.x>=150?1:0)+(g.position.z>=150?2:0);
   if(!quadrants.has(key))quadrants.set(key,[]);
