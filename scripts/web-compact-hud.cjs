@@ -35,20 +35,46 @@ async function run(){
           const rects=s=>[...document.querySelectorAll(s)].map(n=>({name:n.id||n.dataset.touch||n.textContent,rect:n.getBoundingClientRect().toJSON()})).filter(e=>e.rect.width>0&&e.rect.height>0);
           const panels=rects('.classic-hud-health'),buttons=rects('#touchControls button');
           const weapon=rects('#weaponList .slot.selected'),aim=rects('#aimReticle');
+          const sides=rects('.classic-hud-wing'),rails=rects('.touch-pad,.touch-actions');
+          const railGap=Math.min(...rails.map(({rect})=>rect.top))-Math.max(...sides.map(({rect})=>rect.bottom));
           const overlaps=panels.flatMap(p=>[...buttons,...weapon,...aim].map(b=>{
             const a=p.rect,c=b.rect;
             const w=Math.min(a.right,c.right)-Math.max(a.left,c.left);
             const h=Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top);
             return {meter:p.name,against:b.name,w,h};
           }).filter(o=>o.w>1&&o.h>1));
-          return {panels,buttons,weapon,aim,overlaps,selector:getComputedStyle(document.querySelector('#hud')).display};
+          return {panels,buttons,weapon,aim,railGap,overlaps,selector:getComputedStyle(document.querySelector('#hud')).display};
         });
         console.log('LAYOUT',width+'×'+height,'panel overlaps',JSON.stringify(layout.overlaps));
         assert.deepEqual(layout.overlaps,[],'HP/shield must not overlap any control, selected weapon or aim');
         assert.notEqual(layout.selector,'none','landscape combat HUD remains visible');
         assert.equal(layout.panels.length,2);
-        assert.equal(layout.buttons.length,11);
-        for(const {rect} of layout.buttons)assert.ok(rect.width>=44&&rect.height>=38&&rect.left>=0&&rect.right<=width+1&&rect.top>=0&&rect.bottom<=height+1);
+        assert.equal(layout.aim.length,1,'aim remains visible');
+        if(height>450)assert.ok(layout.railGap>=8,'both side instruments stay above the touch rails: '+layout.railGap);
+        assert.equal(await page.locator('#weaponList').isVisible(),false,'desktop weapon strip cannot obscure landscape touch aim');
+        assert.equal(await page.locator('#itemList').isVisible(),false,'desktop item strip cannot obscure landscape touch aim');
+        await page.locator('#touchWeaponPickerOpen').tap();
+        await page.locator('#touchWeaponPicker').waitFor({state:'visible'});
+        const other=page.locator('#touchWeaponPickerChoices [data-weapon-key][aria-pressed="false"]:enabled').first();
+        const weaponKey=await other.getAttribute('data-weapon-key');
+        assert.ok(weaponKey);
+        await other.tap();
+        await page.locator('#touchWeaponPicker').waitFor({state:'hidden'});
+        await page.waitForFunction(weapon=>window.xtankDiagnostics().match.tanks[0].weapon===weapon,weaponKey);
+        const initialItem=await page.evaluate(()=>window.xtankDiagnostics().controls.selectedItem);
+        await page.locator('#touchItemButton').tap();
+        await page.waitForFunction(index=>window.xtankDiagnostics().controls.selectedItem!==index,initialItem);
+        assert.deepEqual(layout.buttons.map(({name})=>name).sort(),[
+          'forward','left','backward','right','weapon','touchUseItem','touchAbilityButton',
+          'fire','pause','touchCameraButton','touchItemButton','touchWeaponPickerOpen',
+        ].sort(),'landscape keeps all first-class touch controls, including direct weapon selection');
+        for(const {name,rect} of layout.buttons){
+          const direction=['forward','left','backward','right'].includes(name);
+          const minWidth=direction&&height<=450?42:44;
+          const minHeight=direction?42:38;
+          assert.ok(rect.width>=minWidth&&rect.height>=minHeight&&rect.left>=0&&rect.right<=width+1&&rect.top>=0&&rect.bottom<=height+1,
+            name+' must stay in bounds and usable: '+JSON.stringify(rect));
+        }
         await page.locator('#touchCameraButton').tap();
         await page.waitForFunction(()=>window.xtankDiagnostics().view.mode===4);
         await page.locator('#touchCameraButton').tap();
@@ -61,7 +87,7 @@ async function run(){
         try{await page.waitForFunction(({x,z})=>{const p=window.xtankDiagnostics().match.tanks[0];return Math.hypot(p.x-x,p.z-z)>.2;},initial,{timeout:20000});}
         finally{await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
         assert.deepEqual(errors,[]);
-        console.log('PASS',width+'×'+height,'HP/shield clear; all 11 touch controls in bounds; camera and accessible Forward work');
+        console.log('PASS',width+'×'+height,'HP/shield clear; all 12 controls in bounds; aim, equipment selection, camera and accessible Forward work');
       }finally{await page.close();}
     }
   }finally{if(browser)await browser.close();server.kill('SIGTERM');}

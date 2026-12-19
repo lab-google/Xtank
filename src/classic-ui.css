@@ -150,6 +150,16 @@
  #hud .stats{top:6px;left:6px;width:150px;padding:5px;font-size:9px}
  #hud .stats .status{margin:0}
 }
+/* Large landscape touch displays use the real height of their controls.
+   The side instruments occupy their own row rather than assuming a 115px
+   rail: a full-size D-pad itself can be 156px high before padding. */
+@media(pointer:coarse) and (orientation:landscape) and (min-height:451px){
+ #hud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr) auto auto;row-gap:8px;align-items:end}
+ #hud .classic-hud-wing{position:static;inset:auto;grid-row:2;margin-inline:4px}
+ #hud .classic-hud-left{grid-column:1;justify-self:start}
+ #hud .classic-hud-right{grid-column:2;justify-self:end}
+ #hud #touchControls{position:static;grid-area:3 / 1 / 4 / -1;min-width:0}
+}
 /* A keyboard window narrower than the classic cockpit still needs the full
    weapon and item banks. They and the two meters share one flow: wrapped
    equipment grows its row, and the meters always stay in the row above. */
