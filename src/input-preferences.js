@@ -3,6 +3,17 @@ export function normalizeSensitivity(value){
  const number=Number(value);
  return value==null||value===''||!Number.isFinite(number)?1:Math.round(Math.max(.1,Math.min(10,number))*10)/10;
 }
+export function normalizeWheelZoom(value){
+ const number=Number(value);
+ return value==null||value===''||!Number.isFinite(number)?1:Math.round(Math.max(.5,Math.min(2,number))*10)/10;
+}
+// Normalize wheel-event units before scaling. A short precision-trackpad
+// delta is a fraction of a wheel step, not a full notch on every event.
+export function wheelZoomLogStep(deltaY,deltaMode,sensitivity){
+ if(!Number.isFinite(deltaY))return 0;
+ const unit=deltaMode===1?3:deltaMode===2?1:100;
+ return Math.min(3,Math.abs(deltaY)/unit)*.12*normalizeWheelZoom(sensitivity);
+}
 export function normalizeVolume(value){
  const number=Number(value);
  return value==null||value===''||!Number.isFinite(number) ? .7 :Math.max(0,Math.min(1,number));

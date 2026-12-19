@@ -3,7 +3,7 @@ import {createChessBoardVisual} from './chess-board-visual.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
 import {battleAudio} from './audio.js';
 import {eventAudibility} from './engine-audio.js';
-import {normalizeSensitivity,normalizeVolume,readInputPreference,saveInputPreference,aimDelta} from './input-preferences.js';
+import {normalizeSensitivity,normalizeVolume,normalizeWheelZoom,wheelZoomLogStep,readInputPreference,saveInputPreference,aimDelta} from './input-preferences.js';
 import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
@@ -590,11 +590,12 @@ window.addEventListener('keydown',event=>{
  renderBindings();
 },true);
 window.addEventListener('wheel',event=>{
- if(!event.deltaY)return;
+ // Leave modified wheel events to browser-level zoom and accessibility.
+ if(!event.deltaY||event.ctrlKey||event.metaKey)return;
  const code=event.deltaY<0?'WheelUp':'WheelDown';
  if(hasBindingCapture()){if(!waitingForBinding.startsWith('zoom'))return;event.preventDefault();event.stopImmediatePropagation();try{bindings=assignBinding(bindings,waitingForBinding,code)}catch{return;}waitingForBinding=null;persistBindings();renderBindings();return;}
  if(!match||paused||resultShown||event.target!==renderer.domElement)return;
- if(code===bindings.zoomIn||code===bindings.zoomOut){event.preventDefault();adjustCameraZoom(code===bindings.zoomIn?-1:1);}
+ if(code===bindings.zoomIn||code===bindings.zoomOut){event.preventDefault();scaleCameraDistance((code===bindings.zoomIn?-1:1)*wheelZoomLogStep(event.deltaY,event.deltaMode,wheelZoomSensitivity));}
 },{passive:false,capture:true});
 renderBindings();
 const abilityInput=createToggleLatch();
@@ -629,6 +630,7 @@ function sampleTouchZoom(){
 let fpsYaw=0,firstPersonModel=null,firstPersonKind=null,needsSpawnAim=false;
 const touchLook=new TouchLookTracker();let lastTouchLookAt=0;
 let aimSensitivity=readInputPreference('xtankMouseSensitivity',normalizeSensitivity,1);
+let wheelZoomSensitivity=readInputPreference('xtankWheelZoomSensitivity',normalizeWheelZoom,1);
 let pickerMatch=null;
 function closeTouchWeaponPicker(restoreFocus=false){
  const picker=el('touchWeaponPicker'),original=pickerMatch;
@@ -1641,7 +1643,7 @@ function animate(now){
   }
 }
 window.xtankAudio=battleAudio;
-const volumeSlider=el('masterVolume'),sensitivitySlider=el('aimSensitivity');
+const volumeSlider=el('masterVolume'),sensitivitySlider=el('aimSensitivity'),wheelSlider=el('wheelZoomSensitivity');
 function syncPreference(patch){window.xtankAccount?.savePreferences?.(patch)?.catch(error=>console.warn('無法同步玩家設定：',error.message));}
 function setVolume(value){
  const volume=normalizeVolume(value);battleAudio.setMasterVolume(volume);
@@ -1652,7 +1654,16 @@ function setSensitivity(value){
  aimSensitivity=normalizeSensitivity(value);saveInputPreference('xtankMouseSensitivity',aimSensitivity);
  if(sensitivitySlider){sensitivitySlider.value=String(aimSensitivity);el('aimSensitivityValue').textContent=aimSensitivity.toFixed(1)+'×';}
 }
-setVolume(readInputPreference('xtankWebVolume',normalizeVolume,.7));setSensitivity(aimSensitivity);
+function renderWheelZoom(){
+ wheelSlider.value=String(wheelZoomSensitivity);
+ el('wheelZoomValue').textContent=wheelZoomSensitivity.toFixed(1)+'×';
+ wheelSlider.setAttribute('aria-valuetext',wheelZoomSensitivity.toFixed(1)+' 倍');
+}
+wheelSlider.addEventListener('input',()=>{
+ wheelZoomSensitivity=saveInputPreference('xtankWheelZoomSensitivity',normalizeWheelZoom(wheelSlider.value));
+ renderWheelZoom();
+});
+setVolume(readInputPreference('xtankWebVolume',normalizeVolume,.7));setSensitivity(aimSensitivity);renderWheelZoom();
 volumeSlider?.addEventListener('input',()=>setVolume(Number(volumeSlider.value)/100));
 volumeSlider?.addEventListener('change',()=>syncPreference({master_volume:Number(volumeSlider.value)/100}));
 sensitivitySlider?.addEventListener('input',()=>setSensitivity(sensitivitySlider.value));

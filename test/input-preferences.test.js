@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeSensitivity,normalizeVolume,readInputPreference,saveInputPreference,aimDelta} from '../src/input-preferences.js';
+import {normalizeSensitivity,normalizeVolume,normalizeWheelZoom,wheelZoomLogStep,readInputPreference,saveInputPreference,aimDelta} from '../src/input-preferences.js';
 test('sensitivity applies to mouse and touch at the selected multiplier',()=>{
  assert.equal(aimDelta(100,.0026,2),2*aimDelta(100,.0026,1));
  assert.equal(aimDelta(-30,.006,.5),.5*aimDelta(-30,.006,1));
@@ -24,4 +24,20 @@ test('guest preferences survive storage round trip and denied storage',()=>{
  const denied={getItem(){throw Error('denied')},setItem(){throw Error('denied')}};
  assert.equal(readInputPreference('aim',normalizeSensitivity,1,denied),1);
  assert.equal(saveInputPreference('aim',2,denied),2);
+});
+
+test('wheel zoom keeps equal scroll distances equal across event sizes and DOM units',()=>{
+ const full=wheelZoomLogStep(100,0,1);
+ assert.equal(full,.12);
+ assert.equal(wheelZoomLogStep(-3,1,1),full);
+ assert.equal(wheelZoomLogStep(1,2,1),full);
+ assert.equal(wheelZoomLogStep(-10,0,1),full/10);
+ assert.equal(wheelZoomLogStep(100,0,2),2*full);
+ assert.equal(wheelZoomLogStep(100,0,.5),full/2);
+ assert.equal(wheelZoomLogStep(Infinity,0,2),0);
+ assert.equal(wheelZoomLogStep(10000,0,1),3*full);
+ assert.equal(normalizeWheelZoom(null),1);
+ assert.equal(normalizeWheelZoom('bad'),1);
+ assert.equal(normalizeWheelZoom(52),2);
+ assert.equal(normalizeWheelZoom(-3),.5);
 });

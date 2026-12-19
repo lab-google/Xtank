@@ -239,6 +239,11 @@
 /* Two current modes: retain equal-width cards instead of an unused third column. */
 @media(min-width:671px){.xtank-mode-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .web-audio-display{flex-wrap:wrap;gap:12px}.web-audio-display label{min-width:0;flex-wrap:wrap}.web-audio-display input[type=range]{max-width:100%;min-width:70px}
+@media(max-width:700px){
+ #startMenu .web-audio-display label{flex:1 1 100%;flex-wrap:nowrap;white-space:nowrap}
+ #startMenu .web-audio-display input[type=range]{flex:1 1 70px;width:auto}
+ #startMenu .web-audio-display select{flex:1 1 auto;min-width:0}
+}
 #pauseBadge{max-width:calc(100vw - 24px);width:min(380px,calc(100vw - 24px));text-align:center;font-size:clamp(16px,2.5vw,22px);border:1px solid #8b8270;background:#17191ef5;border-radius:12px;padding:20px 24px}
 #pauseBadge p{margin:0 0 14px;line-height:1.45;color:#f2eadb}#pauseBadge .secondary{margin-top:9px}
 
