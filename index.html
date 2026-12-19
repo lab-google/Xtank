@@ -385,6 +385,16 @@
       <p id="touchWeaponPickerHelp">戰鬥繼續進行。點選一格只會切換武器，不會射擊。</p>
       <div id="touchWeaponPickerChoices" role="group" aria-label="可選武器及彈量"></div>
     </dialog>
+    <dialog id="keyResetDialog" aria-labelledby="keyResetTitle" aria-describedby="keyResetHelp">
+      <form method="dialog">
+        <h2 id="keyResetTitle">恢復全部預設快捷鍵？</h2>
+        <p id="keyResetHelp">所有自訂鍵位都會被取代。音量與畫面設定不會改變。</p>
+        <div class="pause-leave-actions">
+          <button id="keyResetKeep" type="submit" value="keep" class="primary" autofocus>保留鍵位</button>
+          <button id="keyResetConfirm" type="submit" value="reset" class="secondary">恢復預設</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="pauseLeaveDialog" aria-labelledby="pauseLeaveTitle" aria-describedby="pauseLeaveMessage">
       <form method="dialog">
         <h2 id="pauseLeaveTitle">離開這場對戰？</h2>

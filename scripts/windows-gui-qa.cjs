@@ -335,6 +335,10 @@ async function testMockedNativeAccount(p){
   assert.equal(await p.locator('[aria-label="修改前進的快捷鍵"]').textContent(),'↑');
   await p.locator('.control-settings summary').click();
   await p.click('#resetControlBindings');
+  await p.click('#keyResetKeep');
+  assert.equal(await forward.textContent(),'↑');
+  await p.click('#resetControlBindings');
+  await p.click('#keyResetConfirm');
   assert.equal(await p.locator('[aria-label="修改前進的快捷鍵"]').textContent(),'W');
  });
  await step('A-display-settings-save-reload',p,async()=>{

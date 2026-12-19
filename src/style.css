@@ -275,13 +275,13 @@
 
 /* The same options can be opened without abandoning the active match. */
 #pauseBadge{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
-#pauseLeaveDialog{width:min(400px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:20px 22px;overflow:auto;color:#f4f6fa;background:#152134;border:1px solid #8096ad;border-radius:12px}
-#pauseLeaveDialog::backdrop{background:#030a14b3}
-#pauseLeaveDialog h2{margin:0 0 8px;font-size:clamp(19px,4.5vw,24px)}
-#pauseLeaveDialog p{margin:0 0 16px;line-height:1.5}
+:is(#pauseLeaveDialog,#keyResetDialog){width:min(400px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:20px 22px;overflow:auto;color:#f4f6fa;background:#152134;border:1px solid #8096ad;border-radius:12px}
+:is(#pauseLeaveDialog,#keyResetDialog)::backdrop{background:#030a14b3}
+:is(#pauseLeaveDialog,#keyResetDialog) h2{margin:0 0 8px;font-size:clamp(19px,4.5vw,24px)}
+:is(#pauseLeaveDialog,#keyResetDialog) p{margin:0 0 16px;line-height:1.5}
 .pause-leave-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#pauseLeaveDialog button{margin:0;min-height:44px}
-.xtank-high-contrast #pauseLeaveDialog{background:#02080d;border-color:#f1f5ff}
+:is(#pauseLeaveDialog,#keyResetDialog) button{margin:0;min-height:44px}
+.xtank-high-contrast :is(#pauseLeaveDialog,#keyResetDialog){background:#02080d;border-color:#f1f5ff}
 #pauseSettings{margin-top:9px;text-align:left;font-size:14px}
 #pauseSettings>summary{cursor:pointer;border:1px solid #73747a;border-radius:6px;padding:10px 12px;color:#f2eadb}
 #pauseSettingsContent #fullscreenMenu{display:none}

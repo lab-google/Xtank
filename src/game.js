@@ -545,11 +545,23 @@ function renderBindings(){
  const hint=el('controlHint');
  if(hint)hint.textContent=`${displayCode(bindings.forward)}/${displayCode(bindings.left)}/${displayCode(bindings.backward)}/${displayCode(bindings.right)} 移動 · ${displayCode(bindings.fire)}/左鍵射擊 · ${displayCode(bindings.useItem)}/右鍵使用所選道具 · 武器／道具快捷鍵見欄位 · ${displayCode(bindings.ability)} 技能 · ${displayCode(bindings.camera)} 視角 · ${displayCode(bindings.zoomIn)}/${displayCode(bindings.zoomOut)} 縮放 · ${displayCode(bindings.menu)} 選單`;
 }
-el('resetControlBindings')?.addEventListener('click',()=>{
- waitingForBinding=null;bindings={...DEFAULT_BINDINGS};keyboard.clear();
- persistBindings();
- renderBindings();
+const keyResetDialog=el('keyResetDialog'),keyResetButton=el('resetControlBindings');
+let keyResetRequest=null;
+keyResetButton?.addEventListener('click',()=>{
+ if(keyResetDialog.open)return;
+ cancelBindingCapture();
+ keyResetRequest={bindings,playerId:window.xtankAccount?.getSignedInPlayerId?.()??null};
+ keyResetDialog.returnValue='';
+ keyResetDialog.showModal();
 });
+keyResetDialog.querySelector('form').addEventListener('submit',event=>{
+ // Only an explicit reset of the same visible profile may be persisted.
+ if(event.submitter?.value!=='reset'||!keyResetRequest||keyResetRequest.bindings!==bindings||
+    keyResetRequest.playerId!==(window.xtankAccount?.getSignedInPlayerId?.()??null)||!keyResetButton.getClientRects().length)return;
+ bindings={...DEFAULT_BINDINGS};keyboard.clear();persistBindings();renderBindings();
+});
+keyResetDialog.addEventListener('close',()=>{if(!keyResetDialog.open)keyResetRequest=null;});
+document.addEventListener('xtank-auth-changed',()=>{if(keyResetDialog.open)keyResetDialog.close();});
 function cancelBindingCapture(){
  if(!waitingForBinding)return;
  waitingForBinding=null;renderBindings();
@@ -1311,6 +1323,7 @@ function showResult(){
   updateRematchAvailability();
   const dialog=el('resultMenu'),leave=el('pauseLeaveDialog');
   if(leave.open)leave.close();
+  if(keyResetDialog.open)keyResetDialog.close();
   dialog.hidden=false;
   dialog.querySelector('.panel').scrollTop=0;
   dialog.showModal();
@@ -2093,7 +2106,7 @@ touchWeaponPicker.addEventListener('cancel',event=>{
 const touchClickActions=new Set(['camera','pause','nextItem','useItem']);
 window.addEventListener('keydown',e=>{
   // Native dialog Esc/Space/Enter belong to the active interface, not combat.
-  if(el('pauseLeaveDialog').open||touchWeaponPicker.open)return;
+  if(el('pauseLeaveDialog').open||touchWeaponPicker.open||keyResetDialog.open)return;
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
   // Focused momentary controls use native keyboard/assistive activation,
   // rather than sending the same key to the battle's held-input path.
@@ -2317,6 +2330,7 @@ const keySettings=el('controlsEditor').closest('.control-settings');
 let lobbyKeySettingsExpanded;
 function restoreLobbySettings(){
  if(!settingsHome.length)return;
+ if(keyResetDialog.open)keyResetDialog.close();
  if(waitingForBinding){waitingForBinding=null;renderBindings();}
  for(const {section,anchor} of settingsHome.splice(0))anchor.replaceWith(section);
  keySettings.open=lobbyKeySettingsExpanded;
