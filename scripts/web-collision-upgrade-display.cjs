@@ -40,8 +40,8 @@ async function installAccountFixture(page,level){
   for(let n=0;;n++){try{if((await fetch(url)).ok)break;}catch{}if(n===59)throw Error('Build web before running this check');await new Promise(r=>setTimeout(r,200));}
   browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-gpu-compositing','--disable-dev-shm-usage']});
   const checks=[];
-  for(const [width,height,rule,level] of [[1366,768,'growth',3],[390,844,'growth',3],[320,568,'growth',3],[1366,768,'standard',3],[390,844,'growth',0]]){
-   const page=await browser.newPage({viewport:{width,height},isMobile:width<768,hasTouch:width<768,deviceScaleFactor:1});
+  for(const [width,height,rule,level] of [[1366,768,'growth',3],[844,390,'growth',3],[667,375,'growth',3],[1366,768,'standard',3],[844,390,'growth',0]]){
+   const page=await browser.newPage({viewport:{width,height},isMobile:height<768,hasTouch:height<768,deviceScaleFactor:1});
    const errors=[];page.on('pageerror',error=>errors.push(error.message));
    await installAccountFixture(page,level);
    await page.goto(url,{waitUntil:'domcontentloaded'});
@@ -75,7 +75,7 @@ async function installAccountFixture(page,level){
    checks.push({width,rule,level,...state,expected});
    await page.close();
   }
-  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   await page.goto(url+'?qa_guest=1',{waitUntil:'domcontentloaded'});
   await page.selectOption('#graphicsQuality','low');
   await page.selectOption('#roomCapacity','2');

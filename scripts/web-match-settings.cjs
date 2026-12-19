@@ -85,7 +85,7 @@ async function run(){
   assert.equal(await page.evaluate(()=>window.xtankDiagnostics().controls.bindings.camera),'ArrowUp');
   console.log('PASS desktop keyboard menu, real muted volume/display change/rebinding, exact solo freeze, same round resume, canvas focus, new bind and persisted settings');
 
-  const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const touch=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   await touch.goto(url.replace('?qa_guest=1',''),{waitUntil:'domcontentloaded'});
   await touch.locator('#xtankGuestContinue').tap();
   await touch.locator('#lobbyCreateToggle').tap();
@@ -112,7 +112,7 @@ async function run(){
   await touch.getByRole('button',{name:'快捷鍵與設定'}).tap();
   await touch.locator('.lobby-settings #graphicsQuality').waitFor({state:'visible'});
   assert.equal(await touch.locator('.lobby-settings #graphicsQuality').inputValue(),'low');
-  console.log('PASS 390px touch from actual public guest entry; settings menu fits, resumes, and returns controls to current lobby');
+  console.log('PASS 844×390 landscape touch from actual public guest entry; settings menu fits, resumes, and returns controls to current lobby');
 
   host=await createHost({host:'127.0.0.1',port:0});
   const lan=await browser.newPage();

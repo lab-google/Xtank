@@ -1,3 +1,4 @@
+import {blocksPortraitBattle,orientationBattleHold} from './battle-orientation.js';
 import {localPreferencesStorage} from './browser-storage.js';
 import {createChessBoardVisual,createChessBoardEdgeVisual} from './chess-board-visual.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
@@ -504,6 +505,52 @@ try{bindings=loadBindings(localPreferencesStorage())}catch{bindings={...DEFAULT_
 let waitingForBinding=null;
 let pendingCloudBindings=Promise.resolve();
 const coarsePilotPointer=matchMedia('(pointer: coarse)');
+const touchOrientationInput=matchMedia('(pointer: coarse) and (hover: none)');
+const portraitViewport=matchMedia('(orientation: portrait)');
+const readRotationBlocked=()=>blocksPortraitBattle({
+ touchPrimary:touchOrientationInput.matches,portraitViewport:portraitViewport.matches,
+ screenType:window.screen?.orientation?.type,legacyAngle:window.orientation
+});
+const rotationDialog=el('battleRotationDialog'),rotationBack=el('battleRotationBack');
+let rotationBlocked=readRotationBlocked(),rotationPromptRequested=false,rotationInputHeld=false,rotationSoloHeld=false;
+function syncBattleRotation(){
+ rotationBlocked=readRotationBlocked();
+ if(!rotationBlocked)rotationPromptRequested=false;
+ const active=Boolean(match&&!resultShown&&!match.ended);
+ const hold=orientationBattleHold(rotationBlocked,{active,network:Boolean(online)});
+ if(hold.inputHeld!==rotationInputHeld){
+  clearBattleInput();battleAudio.stopDrive();
+  accum=0;networkAccumulator=0;last=performance.now();
+  if(hold.inputHeld&&document.pointerLockElement)document.exitPointerLock();
+ }
+ rotationInputHeld=hold.inputHeld;rotationSoloHeld=hold.soloHeld;
+ el('mobileLandscapeHint').hidden=!rotationBlocked;
+ const open=rotationBlocked&&(active||rotationPromptRequested);
+ if(open){
+  const text=!active?'轉成橫向後，再按開始對戰。':online
+   ?'伺服器上的對戰仍在進行。橫拿手機後可恢復操作。'
+   :'這場練習與時間已保留。橫拿手機後可繼續。';
+  const detail=el('battleRotationDetail');
+  if(detail.textContent!==text)detail.textContent=text;
+  rotationBack.hidden=active;
+  if(!rotationDialog.open){
+   rotationDialog.showModal();el('battleRotationTitle').focus({preventScroll:true});
+  }
+ }else if(rotationDialog.open)rotationDialog.close();
+}
+function requireBattleLandscape(){
+ if(!readRotationBlocked())return true;
+ rotationPromptRequested=true;syncBattleRotation();return false;
+}
+function dismissBattleRotationRequest(){
+ if(rotationInputHeld)return;
+ rotationPromptRequested=false;syncBattleRotation();
+}
+rotationBack.addEventListener('click',dismissBattleRotationRequest);
+rotationDialog.addEventListener('cancel',event=>{event.preventDefault();dismissBattleRotationRequest();});
+for(const signal of [touchOrientationInput,portraitViewport,window.screen?.orientation])signal?.addEventListener?.('change',syncBattleRotation);
+window.addEventListener('orientationchange',syncBattleRotation);
+
 const pilotGuideTemplate=el('pilotGuideTemplate');
 for(const guide of document.querySelectorAll('[data-pilot-guide]'))guide.append(pilotGuideTemplate.content.cloneNode(true));
 const pilotKeyHints=Array.from(document.querySelectorAll('[data-pilot-key]'));
@@ -600,6 +647,7 @@ window.addEventListener('keydown',event=>{
  renderBindings();
 },true);
 window.addEventListener('wheel',event=>{
+ if(rotationBlocked&&match&&!resultShown)return;
  // Leave modified wheel events to browser-level zoom and accessibility.
  if(!event.deltaY||event.ctrlKey||event.metaKey)return;
  const code=event.deltaY<0?'WheelUp':'WheelDown';
@@ -623,7 +671,7 @@ function clearFireInput(){
  el('touchControls')?.querySelectorAll('button.pressed').forEach(button=>button.classList.remove('pressed'));
 }
 const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
-const combatInputReady=()=>!paused&&!resultShown&&!contextLost&&pilotCanAct(match,spectating);
+const combatInputReady=()=>!rotationBlocked&&!paused&&!resultShown&&!contextLost&&pilotCanAct(match,spectating);
 const useSelectedItem=()=>{if(combatInputReady()&&selectedItem<=7)itemQueue=selectedItem;};
 const raycaster=new THREE.Raycaster(), ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.2), cursor=new THREE.Vector3();
 const cameraTarget=new THREE.Vector3(WIDTH/2,0,DEPTH/2);
@@ -660,7 +708,7 @@ function clearBattleInput(){
 }
 function setBattlePaused(value){
  if(!match||resultShown)return;
- if(contextLost&&!value)return;
+ if((contextLost||rotationBlocked)&&!value)return;
  const menu=el('pauseBadge'),focusInMenu=menu.contains(document.activeElement);
  paused=Boolean(value);clearBattleInput();battleAudio.stopDrive();menu.hidden=!paused;
  if(paused&&document.pointerLockElement)document.exitPointerLock();
@@ -897,7 +945,7 @@ function selectedLocalRoomBots(){
 let lastQuickPractice=null;
 function start({quickPractice=false,quickPlan=null}={}){
   const isQuick=quickPractice||Boolean(quickPlan);
-  if(contextLost||(isQuick&&document.querySelector('.lobby-local-room:not([hidden])')))return;
+  if(!requireBattleLandscape()||contextLost||(isQuick&&document.querySelector('.lobby-local-room:not([hidden])')))return;
   el('startupWarning').hidden=true;
   const vehicle=window.xtankAccount?.getActiveVehicle?.();if(!vehicle&&!window.xtankAccount?.isQaGuest?.())return window.xtankAccount?.show?.();
   el('battleChat').hidden=true;
@@ -936,7 +984,7 @@ function start({quickPractice=false,quickPlan=null}={}){
     camera.position.set(match.tanks[0].x,1.2,match.tanks[0].z+.8);cameraTarget.set(match.tanks[0].x,1.2,match.tanks[0].z-15);
     viewUpdate(0);renderer.render(scene,camera);
     last=performance.now();accum=0;paused=false;
-    updateHUD();
+    syncBattleRotation();updateHUD();
   } catch(e){console.error(e);goHome();const warning=el('startupWarning');warning.hidden=false;warning.textContent='啟動失敗：'+e.message+'。請返回房間設定後重試。';}
 }
 function openLocalRoom(){
@@ -984,6 +1032,7 @@ function goHome(){
   paused=true;match=null;lastPilotRespawnTick=null;syncPilotRecovery();clearModels();el('startMenu').hidden=false;hideBattleResult();
   el('hud').hidden=true;el('pauseBadge').hidden=true;el('matchInfo').textContent='未開始';
   if(document.pointerLockElement)document.exitPointerLock();
+  syncBattleRotation();
 }
 function muzzleFlash(color,x,z,yaw,size=.2,model=null){
  const mount=(parent,position,angle,scale)=>{
@@ -1352,7 +1401,7 @@ function updateQuickRematchStats(plan){
 function showResult(){
   if(!match||resultShown)return;
   el('pauseBadge').hidden=true;
-  resultShown=true;paused=true;clearBattleInput();syncPilotRecovery();el('incomingHitNotice').hidden=true;battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
+  resultShown=true;paused=true;syncBattleRotation();clearBattleInput();syncPilotRecovery();el('incomingHitNotice').hidden=true;battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
   const info=match.summary();
   const own=match.tanks.find(t=>t.id==='player');
   const teamRows=teamScoreRows(match.mode,match.scores,spectating?null:own?.team,true);
@@ -1675,8 +1724,8 @@ function animate(now){
   if(!qaNativeArt&&!qualityReduced&&slowFrames>1.2){
     qualityReduced=true;try{sessionStorage.setItem('xtankLowPower','1');}catch{}if(!contextLost)reduceGraphics();
   }
-  if(match&&!paused&&!resultShown&&!document.hidden&&!contextLost)sampleTouchZoom();
-  if(match&&(!paused||online)&&!document.hidden){
+  if(match&&!rotationBlocked&&!paused&&!resultShown&&!document.hidden&&!contextLost)sampleTouchZoom();
+  if(match&&(!paused||online)&&!rotationSoloHeld&&!document.hidden){
     // This is the same authoritative 20 Hz interval used by the game host.
     // Six allowed catch-up steps cover 300 ms, rather than 100 ms at 60 Hz.
     // This avoids half-speed matches on weak GPUs while still discarding
@@ -1689,8 +1738,8 @@ function animate(now){
     }
   }else accum=0;
   const driver=match?.tanks.find(t=>t.id==='player');
-  if(driver?.alive&&!paused&&!resultShown&&!document.hidden&&!contextLost&&!spectating){battleAudio.drive(driver.kind,Math.hypot(driver.vx||0,driver.vz||0),TANKS[driver.kind]?.speed);}else battleAudio.stopDrive();
-  if(match&&!document.hidden&&!contextLost){
+  if(driver?.alive&&!rotationBlocked&&!paused&&!resultShown&&!document.hidden&&!contextLost&&!spectating){battleAudio.drive(driver.kind,Math.hypot(driver.vx||0,driver.vz||0),TANKS[driver.kind]?.speed);}else battleAudio.stopDrive();
+  if(match&&!rotationInputHeld&&!document.hidden&&!contextLost){
     if(!el('hud').hidden){hudAccumulator+=dt;if(hudAccumulator>=.1){updateHUD();hudAccumulator=0;}}
     const cadence=renderCadenceMs({softwareGPU,qualityReduced,renderFrameLagMs:renderLagEstimate});
     if(!cadence||now-lastBattleRender>=cadence){
@@ -1747,9 +1796,9 @@ document.addEventListener('fullscreenchange',()=>{syncFullscreenButtons();if(dis
 
 document.addEventListener('pointerdown',()=>battleAudio.unlock(),{passive:true});
 document.addEventListener('keydown',()=>battleAudio.unlock(),{passive:true});
-el('startButton').addEventListener('click',()=>{void applyBattleDisplayMode();start();});
+el('startButton').addEventListener('click',()=>{if(!requireBattleLandscape())return;void applyBattleDisplayMode();start();});
 el('lobbyQuickStart')?.addEventListener('click',event=>{
- if(event.currentTarget.disabled)return;
+ if(event.currentTarget.disabled||!requireBattleLandscape())return;
  void applyBattleDisplayMode();
  start({quickPractice:true});
 });
@@ -1759,6 +1808,7 @@ document.addEventListener('xtank-guest-garage-practice',event=>{
    el('startMenu').hidden||el('lobbyQuickStart')?.disabled||
    document.querySelector('.lobby-create:not([hidden]),.lobby-local-room:not([hidden]),#networkLobby:not([hidden])'))return;
  event.preventDefault();
+ if(!requireBattleLandscape())return;
  account.hide();
  void applyBattleDisplayMode();
  start({quickPlan:guestGaragePracticePlan(el('mapSelect').value)});
@@ -1769,6 +1819,7 @@ el('quickRematchTank').addEventListener('change',event=>{
 });
 el('againButton').addEventListener('click',()=>{
  if(!online){
+  if(!requireBattleLandscape())return;
   const plan=guestQuickRematch(el('quickRematchTank').value);
   if(plan?.changed){
    const tank=el('tankSelect');tank.value=plan.next.kind;
@@ -1801,6 +1852,7 @@ function renderPublicRooms(){
   const button=document.createElement('button');button.type='button';button.className='secondary';
   button.textContent=(room.name||'公開房間')+' · '+(room.ruleClass==='standard'?'標準競技':'經典成長')+' · '+(room.region||'區域未設定')+' · '+room.roomId+' · '+room.mode+' · '+(MAPS[room.mapId]?.name||room.mapId)+' · '+room.players+'/'+room.capacity+' 人 · '+(room.mode==='FLAG_HOLD'?room.flagTarget+' 旗勝利':room.killTarget+' 擊殺勝利');
   button.addEventListener('click',()=>{
+   if(!requireBattleLandscape())return;
    el('roomCode').value=room.roomId;
    el('roomPassword').value='';
    el('publicRoomList').hidden=true;
@@ -1843,6 +1895,7 @@ function onlineMessage(msg){
   el('hud').hidden=true;el('battleChat').hidden=true;
   hideBattleResult();el('startMenu').hidden=false;
   el('networkLobby').hidden=false;el('pauseBadge').hidden=true;
+  syncBattleRotation();
   onlineStatus('對戰因伺服器異常中止，正在確認道具退還；完成後才可重新準備。');
   return;
  }
@@ -1978,7 +2031,7 @@ function onlineMessage(msg){
   return;
  }
  if(msg.type==='START'){
-  void applyBattleDisplayMode();
+  if(!rotationBlocked)void applyBattleDisplayMode();
   officialRound=msg.official===true;roundSettlementSaved=false;
   spectating=msg.spectator===true;lastPilotRespawnTick=null;
   qaEvents.length=0;
@@ -2000,7 +2053,7 @@ function onlineMessage(msg){
   el('hudCollisionUpgrade').hidden=true;
   el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;
   el('battleChat').hidden=spectating;
-  el('pauseBadge').hidden=true;
+  el('pauseBadge').hidden=true;syncBattleRotation();
   onlineStatus(spectating?'觀戰模式（唯讀）：'+msg.roomId:'已進入真正的連線房間 '+msg.roomId);
   return;
  }
@@ -2044,9 +2097,11 @@ async function establishNetwork(action){
   // Multiplayer creation must never silently fall back to an offline AI match.
   // Offline practice is the separate explicit startButton action.
   if(!address&&action==='CREATE'){openLocalRoom();return;}
+  if(action!=='LIST_ROOMS'&&!requireBattleLandscape())return;
   if(!address){onlineStatus('未連接多人主機。可先建立本機 AI 房間，或直接開始 AI 對戰。');return;}
   if(location.protocol==='https:'&&!address.startsWith('wss://')){onlineStatus('HTTPS 網站只能連接安全的 wss:// 遊戲主機。');return;}
   const trusted=officialWss&&new URL(address).href===new URL(officialWss).href;const accessToken=trusted&&window.xtankAccount?.getAccessToken?await window.xtankAccount.getAccessToken().catch(()=>null):null;
+ if(action!=='LIST_ROOMS'&&!requireBattleLandscape())return;
  spectating=false;online?.close();match=null;paused=true;networkSlot=null;
  online=new OnlineConnection(onlineMessage,onlineStatus,()=>trusted?window.xtankAccount?.getAccessToken?.():null);
  try{
@@ -2064,6 +2119,7 @@ el('xtankRoomSettings').addEventListener('submit',event=>{
   mode:form.elements.mode.value,mapId:form.elements.mapId.value,ruleClass:form.elements.ruleClass.value,capacity:Number(form.elements.capacity.value),minutes:Number(form.elements.minutes.value),flagTarget:Number(form.elements.flagTarget.value),killTarget:Number(form.elements.killTarget.value),teamCount:Number(form.elements.teamCount.value),teamColors:[...el('networkTeamColors').querySelectorAll('input')].map(c=>c.value)});
 });
 el('startLocalRoomButton')?.addEventListener('click',()=>{
+ if(!requireBattleLandscape())return;
  el('localRoomPanel').hidden=true;
  start();
 });
@@ -2099,7 +2155,7 @@ el('joinRoomButton').addEventListener('click',()=>establishNetwork('JOIN'));
   establishNetwork('LIST_ROOMS');
  });
  el('quickMatchButton').addEventListener('click',()=>establishNetwork('QUICK_MATCH'));
- el('readyNetworkButton').addEventListener('click',()=>online?.send({type:'READY',ready:!networkReady}));
+ el('readyNetworkButton').addEventListener('click',()=>{if(networkReady||requireBattleLandscape())online?.send({type:'READY',ready:!networkReady});});
 el('roomMuteButton').addEventListener('click',()=>online?.send({type:'MODERATE',action:'mute',seconds:300,targetId:el('roomModerationTarget').value}));
 el('roomUnmuteButton').addEventListener('click',()=>online?.send({type:'MODERATE',action:'mute',seconds:0,targetId:el('roomModerationTarget').value}));
 el('roomKickButton').addEventListener('click',()=>{
@@ -2125,7 +2181,7 @@ el('battleChatKick').addEventListener('click',()=>{
    const input=el('roomChatInput'),text=input.value.trim();
    if(text&&online?.send({type:'CHAT',text}))input.value='';
  });
-el('startNetworkButton').addEventListener('click',()=>{void applyBattleDisplayMode();online?.send({type:'START'});});
+el('startNetworkButton').addEventListener('click',()=>{if(!requireBattleLandscape())return;void applyBattleDisplayMode();online?.send({type:'START'});});
 el('leaveNetworkButton').addEventListener('click',()=>{
  el('battleChat').hidden=true;spectating=false;online?.close();online=null;networkSlot=null;el('networkLobby').hidden=true;
  onlineStatus('已離開多人房間');
@@ -2199,7 +2255,7 @@ touchWeaponPicker.addEventListener('cancel',event=>{
 const touchClickActions=new Set(['camera','pause','nextItem','useItem']);
 window.addEventListener('keydown',e=>{
   // Native dialog Esc/Space/Enter belong to the active interface, not combat.
-  if(el('pauseLeaveDialog').open||touchWeaponPicker.open||keyResetDialog.open)return;
+  if(rotationDialog.open||el('pauseLeaveDialog').open||touchWeaponPicker.open||keyResetDialog.open)return;
   if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
   // Focused momentary controls use native keyboard/assistive activation,
   // rather than sending the same key to the battle's held-input path.
@@ -2236,7 +2292,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keyboard.delete(e.code));
 
 function activateTouchCommand(action){
- if(!match||resultShown)return;
+ if(rotationBlocked||!match||resultShown)return;
  if(action==='pause'){setBattlePaused(!paused);return;}
  if(action==='camera'){if(!paused&&!contextLost)cycleCamera();return;}
  if(!combatInputReady())return;
@@ -2289,7 +2345,7 @@ for(const button of document.querySelectorAll('[data-touch]')){
  button.addEventListener('pointercancel',release);
  button.addEventListener('lostpointercapture',release);
 }
-const touchBattleActive=()=>match&&!paused&&!resultShown&&!contextLost&&CAMERA_MODES.includes(cameraMode);
+const touchBattleActive=()=>!rotationBlocked&&match&&!paused&&!resultShown&&!contextLost&&CAMERA_MODES.includes(cameraMode);
 renderer.domElement.addEventListener('pointerdown',event=>{
  if(event.pointerType!=='touch'||!touchBattleActive())return;
  // Suppress compatibility mouse input even for an extra canvas finger.
@@ -2318,14 +2374,14 @@ for(const type of ['pointercancel','lostpointercapture'])renderer.domElement.add
  if(event.pointerType==='touch'&&touchLook.end(event.pointerId))lastTouchLookAt=performance.now();
 });
 renderer.domElement.addEventListener('mousemove',event=>{
- if(CAMERA_MODES.includes(cameraMode)&&match&&!paused&&performance.now()-lastTouchLookAt>300)
+ if(!rotationBlocked&&CAMERA_MODES.includes(cameraMode)&&match&&!paused&&performance.now()-lastTouchLookAt>300)
    fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(event.movementX,.0026,aimSensitivity));
  mouseX=event.clientX;mouseY=event.clientY;
 });
 renderer.domElement.addEventListener('click',event=>{
  // Touchscreen gestures must never trigger desktop mouse pointer lock.
  if(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents)return;
- if(match&&!paused&&CAMERA_MODES.includes(cameraMode)&&document.pointerLockElement!==renderer.domElement){
+ if(!rotationBlocked&&match&&!paused&&CAMERA_MODES.includes(cameraMode)&&document.pointerLockElement!==renderer.domElement){
   try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch{}
  }
 });
@@ -2335,7 +2391,7 @@ renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 function onWindowUnfocused(){
  clearBattleInput();battleAudio.stopDrive();
  // Official games continue on the authority server; only solo play pauses.
- if(match&&!online&&!paused&&!resultShown){
+ if(!rotationSoloHeld&&match&&!online&&!paused&&!resultShown){
   paused=true;el('pauseBadge').hidden=false;
   el('pauseTitle').textContent='視窗已失焦 · 單機練習暫停中';
   updatePausePilotHint();
@@ -2357,7 +2413,8 @@ renderer.domElement.addEventListener('webglcontextrestored',()=>{
  el('startupWarning').hidden=true;
  if(match&&!resultShown){setBattlePaused(true);el('pauseTitle').textContent=online?'3D 顯示已恢復 · 線上對局持續進行':'3D 顯示已恢復 · 請繼續對戰';}
 });
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!contextLost)renderer.setSize(innerWidth,innerHeight);});
+window.addEventListener('resize',()=>{syncBattleRotation();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!contextLost)renderer.setSize(innerWidth,innerHeight);});
+syncBattleRotation();
 requestAnimationFrame(animate);
 
 // Read-only diagnostics: real inputs still pass through normal DOM handlers.
@@ -2408,7 +2465,7 @@ handleEvents=function(events){
  // tanks and camera projections on every animation callback during benchmarks.
 if(['localhost','127.0.0.1','[::1]'].includes(location.hostname))Object.defineProperty(window,'xtankFrameSample',{value:()=>({frame:renderer.info.render.frame,tick:match?.tick??0}),writable:false});
 Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.stringify({
- now:performance.now()/1000,gpuRenderer,softwareGPU,frameMs,viewport:{width:innerWidth,height:innerHeight},view:{mode:cameraMode,name:CAMERA_VIEWS[cameraMode].name,yaw:fpsYaw},mapBounds:{width:WIDTH,depth:DEPTH},qualityReduced,graphics:{quality:graphicsQuality,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled,highContrast,arenaProfileReduced},paused,contextLost,controls:{bindings,selectedItem,selectedWeapon,aimSensitivity},online:!!online,networkSlot,networkRoomId,
+ now:performance.now()/1000,gpuRenderer,softwareGPU,frameMs,viewport:{width:innerWidth,height:innerHeight},view:{mode:cameraMode,name:CAMERA_VIEWS[cameraMode].name,yaw:fpsYaw},mapBounds:{width:WIDTH,depth:DEPTH},qualityReduced,graphics:{quality:graphicsQuality,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled,highContrast,arenaProfileReduced},paused,contextLost,orientation:{blocked:rotationBlocked,soloHeld:rotationSoloHeld,inputHeld:rotationInputHeld},controls:{bindings,selectedItem,selectedWeapon,aimSensitivity},online:!!online,networkSlot,networkRoomId,
  match:match?{mode:match.mode,mapId:match.mapId,target:match.target,time:match.time,tick:match.tick,ended:match.ended,
  tanks:match.tanks,projectiles:match.projectiles,scores:match.scores,flag:match.flag,
  smokes:match.smokes,repairFields:match.repairFields}:null,

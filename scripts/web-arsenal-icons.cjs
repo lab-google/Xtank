@@ -18,7 +18,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   for(let i=0;;i++){try{if((await fetch(url)).ok)break;}catch{}if(i===65)throw Error('Build the web app before running this check');await delay(200);}
   browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
   async function publicGuest(mobile){
-   const page=await browser.newPage(mobile?{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1}:{viewport:{width:1366,height:768}});
+   const page=await browser.newPage(mobile?{viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1}:{viewport:{width:1366,height:768}});
    page.on('pageerror',error=>errors.push(error.message));
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.locator('#xtankGuestContinue').click();
@@ -102,7 +102,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   await mobile.locator('[data-touch="weapon"]').tap();
   await mobile.waitForFunction(html=>document.querySelector('#hudWeaponIcon svg')?.innerHTML!==html,before);
   assert.deepEqual(errors,[]);
-  console.log('PASS actual high-contrast desktop HUD / public shop / monochrome 25 shapes / 390px shop and touch weapon switch');
+  console.log('PASS actual high-contrast desktop HUD / public shop / monochrome 25 shapes / 844×390 shop and landscape touch weapon switch');
  }finally{
   if(browser)await browser.close();
   if(server)server.kill('SIGTERM');

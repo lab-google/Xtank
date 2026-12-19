@@ -157,9 +157,8 @@
  }
 }
 
-/* Portrait first-person HUD: show selected equipment, not 7 rows of cards
-   obscuring the world while the touch controller repeats the same items. */
-@media (pointer:coarse) and (max-width:700px){
+/* Compact landscape HUD keeps touch controls clear of the battlefield. */
+@media (pointer:coarse) and (orientation:landscape) and (max-width:700px){
  #topbar{height:52px;padding:0 9px;gap:8px}
  .brand{font-size:15px;letter-spacing:0;white-space:nowrap}
  .brand-mark{width:26px;height:26px}
@@ -406,3 +405,11 @@
 @media (pointer:coarse){.pilot-touch{display:block}.pilot-touch p+p{margin-top:3px}}
 #pauseBadge #pausePilotHint{margin:0 0 5px;color:#d8e6f2;font-size:13px;line-height:1.35}
 @media (max-height:450px){#pauseBadge #pausePilotHint{margin-bottom:3px}}
+
+.mobile-landscape-hint{padding:10px 12px;margin:0 0 12px;border:1px solid #c3a462;border-radius:7px;background:#181f29;color:#fff3cf;font-size:14px;line-height:1.5}
+.battle-rotation-dialog{box-sizing:border-box;width:min(410px,calc(100% - 32px));max-height:calc(100% - 32px);padding:24px;border:1px solid #c3a462;border-radius:12px;background:#151d28;color:#f4f7ff;text-align:center;overflow:auto}
+.battle-rotation-dialog::backdrop{background:#080b11}
+.battle-rotation-dialog svg{color:#f5d588;margin-bottom:10px}
+.battle-rotation-dialog h2{margin:0;color:#fff3cf;font-size:24px}
+.battle-rotation-dialog p{margin:9px 0;color:#e6edf8;line-height:1.55}
+#battleRotationBack:not([hidden]){display:inline-block;margin-top:8px}

@@ -76,7 +76,7 @@ async function run(){
   console.log('PASS focus, Space resume, Tab navigation, Escape, and unchanged in-match item input:',itemKey);
   await page.close();
 
-  const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const touch=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   await touch.goto(url,{waitUntil:'domcontentloaded'});
   await touch.selectOption('#graphicsQuality','low');
   await touch.selectOption('#roomCapacity','2');

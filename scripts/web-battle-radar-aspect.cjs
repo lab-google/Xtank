@@ -9,9 +9,9 @@ const port=process.env.XTANK_QA_PORT||'4293',url='http://127.0.0.1:'+port+'/Xtan
  try{
   for(let i=0;;i++){try{if((await fetch(url)).ok)break}catch{}if(i>=60)throw Error('Build web app before running QA');await new Promise(r=>setTimeout(r,200));}
   browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
-  const cases=[['desk',1366,768,56.25,150],['chess',1920,1080,87.5,103.125],['circuit',390,844,62.5,215.625]];
+  const cases=[['desk',1366,768,56.25,150],['chess',1920,1080,87.5,103.125],['circuit',844,390,62.5,215.625]];
   for(const [map,width,height,x,z] of cases){
-   const p=await browser.newPage({viewport:{width,height},isMobile:width===390,hasTouch:width===390,deviceScaleFactor:1});
+   const p=await browser.newPage({viewport:{width,height},isMobile:width===844,hasTouch:width===844,deviceScaleFactor:1});
    const errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
    await p.selectOption('#graphicsQuality','low');await p.selectOption('#mapSelect',map);

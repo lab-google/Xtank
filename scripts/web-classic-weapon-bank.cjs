@@ -21,7 +21,7 @@ async function run(){
    await new Promise(r=>setTimeout(r,200));
   }
   browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
-  const scenarios=[['circuit',1366,768,false],['chess',1366,768,false],['chess',1024,600,false],['chess',390,844,true]];
+  const scenarios=[['circuit',1366,768,false],['chess',1366,768,false],['chess',1024,600,false],['chess',844,390,true]];
   for(const [map,width,height,mobile] of scenarios){
    const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
    const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -62,7 +62,7 @@ async function run(){
     console.log('WEAPON BANK',JSON.stringify({width,height,mobile,...hud}));
     assert.equal(hud.map,map);assert.deepEqual(errors,[]);
     if(mobile){
-     assert.equal(hud.slots.length,1,'touch portrait should still show just current equipment');
+     assert.equal(hud.slots.length,0,'phone landscape hides the weapon bank; the wing and touch selector show current equipment');
      continue;
     }
     assert.equal(hud.weapon,'chemical');assert.ok(hud.ammo<18);

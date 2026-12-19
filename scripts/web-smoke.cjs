@@ -89,11 +89,18 @@ const {chromium}=require('playwright');
   await mobile.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
   await mobile.waitForFunction(()=>typeof window.xtankDiagnostics==='function');
   await mobile.locator('#graphicsQuality').selectOption('low');
-  await mobile.locator('#startButton').click();
+  await mobile.locator('#startButton').tap();
+  await mobile.locator('#battleRotationDialog').waitFor({state:'visible'});
+  if(await mobile.evaluate(()=>window.xtankDiagnostics().match!==null))throw Error('Portrait touch started a match');
+  await mobile.screenshot({path:'test-results/mobile-portrait-rotation-prompt.png'});
+  await mobile.setViewportSize({width:844,height:390});
+  const cdp=await mobileContext.newCDPSession(mobile);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,screenWidth:844,screenHeight:390,deviceScaleFactor:1,mobile:true,screenOrientation:{angle:90,type:'landscapePrimary'}});
+  await mobile.locator('#battleRotationDialog').waitFor({state:'hidden'});
+  await mobile.locator('#startButton').tap();
   await mobile.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.4,null,{timeout:45000});
   if(await mobile.locator('#touchControls').isHidden())throw Error('Mobile controls hidden on touchscreen');
-  const shownSlots=await mobile.locator('#weaponList .slot:visible').count();
-  if(shownSlots!==1)throw Error('Portrait HUD obstructs battlefield with '+shownSlots+' weapon cards');
+  if(await mobile.locator('#weaponList').isVisible())throw Error('Landscape weapon bank obstructs the battlefield');
   await mobile.locator('#touchCameraButton').tap();
   await mobile.waitForFunction(()=>window.xtankDiagnostics().view.mode===4);
   await mobile.locator('#touchCameraButton').tap();
@@ -106,7 +113,6 @@ const {chromium}=require('playwright');
   const canvas=await mobile.locator('#viewport canvas').boundingBox();
   if(!canvas)throw Error('Missing mobile WebGL canvas');
   const x=canvas.x+canvas.width*.5,y=canvas.y+canvas.height*.52;
-  const cdp=await mobileContext.newCDPSession(mobile);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
   try{
    for(let i=1;i<=6;i++){
@@ -140,6 +146,37 @@ const {chromium}=require('playwright');
   }
   if(mobileErrors.length)throw Error('Mobile JS exceptions: '+mobileErrors.join(' | '));
   await mobile.screenshot({path:'test-results/mobile-touch-aim.png'});
+  const rotateMobile=async(width,height,angle,type)=>{
+   await mobile.setViewportSize({width,height});
+   await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,screenWidth:width,screenHeight:height,deviceScaleFactor:1,mobile:true,screenOrientation:{angle,type}});
+  };
+  // Rotation is its own hold. A manual pause must remain paused on return,
+  // and the active practice can freeze without replacing the match.
+  await mobile.locator('[data-touch="pause"]').tap();
+  const manuallyPaused=await mobile.evaluate(()=>window.xtankDiagnostics().match.tick);
+  await rotateMobile(390,844,0,'portraitPrimary');
+  await mobile.locator('#battleRotationDialog').waitFor({state:'visible'});
+  await rotateMobile(844,390,90,'landscapePrimary');
+  await mobile.locator('#battleRotationDialog').waitFor({state:'hidden'});
+  if(!await mobile.evaluate(t=>{const d=window.xtankDiagnostics();return d.paused&&d.match.tick===t;},manuallyPaused))throw Error('Rotation discarded the existing pause or match');
+  await mobile.locator('#resumeButton').tap();
+  await mobile.waitForFunction(t=>window.xtankDiagnostics().match.tick>t+.1,manuallyPaused);
+  await rotateMobile(390,844,0,'portraitPrimary');
+  await mobile.locator('#battleRotationDialog').waitFor({state:'visible'});
+  const held=await mobile.evaluate(()=>{const d=window.xtankDiagnostics();return {tick:d.match.tick,x:d.match.tanks[0].x,z:d.match.tanks[0].z};});
+  await mobile.keyboard.press('w');
+  await mobile.waitForTimeout(500);
+  if(!await mobile.evaluate(before=>{const d=window.xtankDiagnostics(),t=d.match.tanks[0];return d.orientation.soloHeld&&d.match.tick===before.tick&&t.x===before.x&&t.z===before.z;},held))throw Error('Portrait orientation did not hold solo simulation and input');
+  await mobile.screenshot({path:'test-results/mobile-portrait-round-held.png'});
+  await rotateMobile(844,390,90,'landscapePrimary');
+  await mobile.locator('#battleRotationDialog').waitFor({state:'hidden'});
+  if(await mobile.evaluate(()=>window.xtankDiagnostics().paused))await mobile.locator('#resumeButton').tap();
+  await mobile.waitForFunction(t=>window.xtankDiagnostics().match.tick>t+.1,held.tick);
+  await mobile.locator('[data-touch="pause"]').tap();
+  await mobile.locator('#pauseHomeButton').tap();
+  await mobile.locator('#pauseLeaveConfirm').tap();
+  await mobile.waitForFunction(()=>window.xtankDiagnostics().match===null);
+  if(mobileErrors.length)throw Error('Mobile rotation errors: '+mobileErrors.join(' | '));
   await mobileContext.close();
   const landscapeContext=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   const landscape=await landscapeContext.newPage();

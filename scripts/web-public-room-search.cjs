@@ -101,11 +101,14 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const networkFits=await mobile.locator('#onlineOptions').evaluate(e=>e.scrollWidth<=e.clientWidth+1);
   assert.ok(networkFits,'LAN controls must not scroll horizontally on mobile');
   assert.ok(searchRect&&searchRect.x>=0&&searchRect.x+searchRect.width<=391,'search must fit 390px touch viewport');
+  await mobile.setViewportSize({width:844,height:390});
+  const cdp=await mobile.context().newCDPSession(mobile);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,screenWidth:844,screenHeight:390,deviceScaleFactor:1,mobile:true,screenOrientation:{angle:90,type:'landscapePrimary'}});
   await matches.first().tap();
   await mobile.waitForFunction(()=>document.querySelector('#roomPeople').textContent.includes('Mobile browser'));
   await creator.waitForFunction(()=>document.querySelector('#roomPeople').textContent.includes('Mobile browser'));
   assert.deepEqual(errors,[]);
-  console.log('PASS desktop by room name, 390px touch by partial room code, distinguish empty/no matches, keep filter on refresh, clear to reset, join confirmed by both LAN sessions.');
+  console.log('PASS desktop by room name, 390px touch search by partial room code and landscape join, distinguish empty/no matches, keep filter on refresh, clear to reset, join confirmed by both LAN sessions.');
  }finally{
   if(browser)await browser.close();
   if(server)server.kill('SIGTERM');

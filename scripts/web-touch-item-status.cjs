@@ -19,7 +19,7 @@ async function main(){
       headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,
       args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage'],
     });
-    for(const [width,height] of [[844,390],[390,844]]){
+    for(const [width,height] of [[844,390],[667,375]]){
       const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
       try{
         const errors=[];page.on('pageerror',e=>errors.push(e.message));

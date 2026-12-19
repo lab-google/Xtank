@@ -77,7 +77,7 @@
           <button id="hubGarageButton" type="button">我的坦克</button>
           <button id="hubEquipmentButton" type="button">裝備背包</button>
           <button id="hubShopButton" type="button">軍需商城</button>
-        <button id="xtankAccountOpen" type="button" class="hub-login">帳號</button><button id="lobbyStatsButton" type="button">戰績查詢</button></nav><div class="lobby-more"><button id="xtankCommunityOpen" class="secondary" type="button">社群</button><button id="xtankQuestsOpen" class="secondary" type="button">任務與獎勵</button><button id="xtankAdminOpen" type="button" hidden>營運管理後台</button></div></aside><section class="lobby-center"><section class="lobby-battle"><div id="lobbyStartupNotice"></div><div class="lobby-heading"><div><h1>對戰大廳</h1><p>選擇模式與地圖，即可開始 AI 對戰。</p></div><button type="button" id="lobbyCreateToggle" class="lobby-action">建立房間</button></div><details id="lobbyPilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details><section class="lobby-modes"><div class="lobby-modes-title"><h2>選擇對戰模式</h2><span>GAME MODES</span></div><div class="lobby-mode-grid"><button type="button" data-mode="TDM" class="lobby-mode-card"><small>01 / TEAM DEATHMATCH</small><strong>團隊死鬥</strong><p>自由分成 2–8 隊，最多一人一隊；最先達到擊殺數的隊伍獲勝。</p><span>選擇此模式</span></button><button type="button" data-mode="FLAG_HOLD" class="lobby-mode-card"><small>02 / FLAG CONTROL</small><strong>奪旗戰</strong><p>搶下唯一旗幟，帶回己方基地取得一分。</p><span>選擇此模式</span></button></div></section><section class="lobby-quick" aria-label="快速開始 AI 對戰"><div class="lobby-quick-pickers"><label>對戰地圖 <select id="mapSelect">
+        <button id="xtankAccountOpen" type="button" class="hub-login">帳號</button><button id="lobbyStatsButton" type="button">戰績查詢</button></nav><div class="lobby-more"><button id="xtankCommunityOpen" class="secondary" type="button">社群</button><button id="xtankQuestsOpen" class="secondary" type="button">任務與獎勵</button><button id="xtankAdminOpen" type="button" hidden>營運管理後台</button></div></aside><section class="lobby-center"><section class="lobby-battle"><div id="lobbyStartupNotice"></div><p id="mobileLandscapeHint" class="mobile-landscape-hint" role="status" hidden>手機對戰請橫拿。直式仍可瀏覽大廳與配裝。</p><div class="lobby-heading"><div><h1>對戰大廳</h1><p>選擇模式與地圖，即可開始 AI 對戰。</p></div><button type="button" id="lobbyCreateToggle" class="lobby-action">建立房間</button></div><details id="lobbyPilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details><section class="lobby-modes"><div class="lobby-modes-title"><h2>選擇對戰模式</h2><span>GAME MODES</span></div><div class="lobby-mode-grid"><button type="button" data-mode="TDM" class="lobby-mode-card"><small>01 / TEAM DEATHMATCH</small><strong>團隊死鬥</strong><p>自由分成 2–8 隊，最多一人一隊；最先達到擊殺數的隊伍獲勝。</p><span>選擇此模式</span></button><button type="button" data-mode="FLAG_HOLD" class="lobby-mode-card"><small>02 / FLAG CONTROL</small><strong>奪旗戰</strong><p>搶下唯一旗幟，帶回己方基地取得一分。</p><span>選擇此模式</span></button></div></section><section class="lobby-quick" aria-label="快速開始 AI 對戰"><div class="lobby-quick-pickers"><label>對戰地圖 <select id="mapSelect">
             <option value="desk">巨型書桌</option>
             <option value="chess">棋盤戰場</option>
             <option value="circuit">電路板戰場</option>
@@ -410,11 +410,19 @@
       <div id="pauseScrollContent"><button id="fullscreenPause" class="secondary" type="button">全螢幕</button><details id="pauseSettings"><summary>遊戲設定</summary><div id="pauseSettingsContent"></div></details><details id="pausePilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details></div>
       <footer class="pause-exit-bar"><button id="pauseHomeButton" class="secondary">返回主畫面</button></footer>
     </div>
+    <dialog id="battleRotationDialog" class="battle-rotation-dialog" aria-labelledby="battleRotationTitle" aria-describedby="battleRotationDetail">
+      <div>
+        <svg viewBox="0 0 64 56" width="64" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="18" width="42" height="28" rx="5"/><path d="M16 10C25 2 41 2 49 11m0-7v8h-8M48 52H16"/></svg>
+        <h2 id="battleRotationTitle" tabindex="-1">請橫拿手機</h2>
+        <p id="battleRotationDetail">轉成橫向後再開始對戰。</p>
+        <button type="button" class="secondary" id="battleRotationBack">暫不開始</button>
+      </div>
+    </dialog>
     <template id="pilotGuideTemplate">
       <div class="pilot-guide-body">
         <section class="pilot-touch" aria-label="觸控操作">
           <h3>觸控</h3>
-          <p>按住左側方向鈕移動；單指拖曳戰場轉動視角。</p>
+          <p>手機對戰請橫拿。按住左側方向鈕移動；單指拖曳戰場轉動視角。</p>
           <p>點「視角」切換。追蹤及俯視可雙指縮放；第一人稱視距固定。</p>
           <p>點「暫停」，再點「繼續對戰」回到原場。</p>
         </section>

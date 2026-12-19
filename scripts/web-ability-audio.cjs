@@ -40,7 +40,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    },{own,expectedId});
   }
   async function recordAbility(kind,{mobile=false,mute=false}={}){
-   const page=await browser.newPage(mobile?{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1}:{viewport:{width:1366,height:768}});
+   const page=await browser.newPage(mobile?{viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1}:{viewport:{width:1366,height:768}});
    page.on('pageerror',error=>errors.push(kind+': '+error.message));
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.selectOption('#graphicsQuality','low');

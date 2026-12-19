@@ -20,9 +20,9 @@ async function run(){
    ...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),
    args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']
   });
-  for(const viewport of [{width:1366,height:768},{width:390,height:844}]){
+  for(const viewport of [{width:1366,height:768},{width:844,height:390}]){
    for(const [mapId,mode,capacity,teams,swapSeat] of [['desk','TDM',2,2,2],['desk','TDM',8,2,5],['chess','TDM',4,4,4],['chess','TDM',8,8,8],['circuit','FLAG_HOLD',4,2,3],['circuit','FLAG_HOLD',8,2,5]]){
-    const page=await browser.newPage({viewport,isMobile:viewport.width===390,hasTouch:viewport.width===390});
+    const page=await browser.newPage({viewport,isMobile:viewport.width===844,hasTouch:viewport.width===844});
     const $=selector=>page.locator(selector);
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript(()=>{
@@ -115,7 +115,7 @@ async function run(){
      if(tank.id==='player')assert.ok(Math.hypot(ready.own[0]-x,ready.own[1]-y)<1);
     }
     // Return the real map to its original lobby, without stale room marks.
-    if(viewport.width===390)await $('[data-touch=pause]').tap();else await page.keyboard.press('Escape');
+    if(viewport.width===844)await $('[data-touch=pause]').tap();else await page.keyboard.press('Escape');
     await $('#pauseHomeButton').click();await $('#pauseLeaveConfirm').click();
     await $('#lobbyCreateToggle').waitFor();
     const after=await inspect();

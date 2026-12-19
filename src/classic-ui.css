@@ -273,31 +273,6 @@
  .classic-roster-screen .vehicle-thumb{height:77px!important}
 }
 
-/* On narrow portrait touch screens, reserve a real row for status above
-   touch controls, rather than guessing how tall dynamically wrapped buttons are. */
-@media(pointer:coarse) and (orientation:portrait) and (max-width:700px){
- #hud{
-  display:grid;grid-template-columns:minmax(0,1fr) 148px minmax(0,1fr);
-  grid-template-rows:minmax(0,1fr) auto auto;align-items:end;
- }
- #hud .classic-hud-wing{
-  position:relative;grid-row:2;align-self:stretch;bottom:auto;left:auto;right:auto;
-  height:auto;width:min(calc(100% - 8px),132px);min-width:0;margin:0 4px;padding:4px;
- }
- #hud .classic-hud-left{grid-column:1;justify-self:start}
- #hud .classic-hud-right{grid-column:3;justify-self:end}
- #hud .classic-hud-name{display:block;padding-top:2px;overflow-wrap:anywhere}
- #hud .weapons.classic-weapon-console{
-  position:relative;grid-area:2 / 2;bottom:auto;left:auto;right:auto;transform:none;
-  min-width:0;width:auto;
- }
- #hud #touchControls{position:relative;grid-area:3 / 1 / 4 / -1;bottom:auto}
-}
-
-@media(pointer:coarse) and (orientation:portrait) and (max-width:359px){
- #hud .classic-hud-meter-title{flex-direction:column;gap:1px;line-height:1.15}
-}
-
 /* Keep a separate aim band on very narrow landscape touch displays. */
 @media(pointer:coarse) and (min-width:414px) and (max-width:479px) and (min-height:300px) and (max-height:450px) and (orientation:landscape){
  #app:has(#hud:not([hidden])) #topbar{height:32px}
@@ -547,27 +522,6 @@
  #hudAbilityButton{margin-top:3px}
 }
 
-/* Keep the portrait status and scoreboard in separate zones, even when
-   the briefing or a multi-team score wraps. Use two deliberate button lines. */
+/* Keep the compact ability label on two lines in landscape. */
 #touchAbilityName,#touchAbilityState{display:block;line-height:1.1}
 #touchAbilityState{margin-top:2px;font-size:9px}
-@media (pointer:coarse) and (orientation:portrait) and (max-width:700px){
- #hud{
-  --portrait-status-width:min(150px,calc(50vw - 14px));
-  --portrait-radar-width:min(154px,42vw);
-  --portrait-radar-height:calc(var(--portrait-radar-width) * .75);
-  --portrait-radar-top:8px;
- }
- #hud .stats{width:var(--portrait-status-width)}
- /* Match the 192×144 canvas footprint. With the shared object-fit:contain,
-    this uses the portrait panel width without squeezing the map. */
- #hud #minimap{
-  top:var(--portrait-radar-top);right:7px;
-  width:var(--portrait-radar-width);height:var(--portrait-radar-height);
- }
- #hud #scoreText{
-  top:calc(var(--portrait-radar-top) + var(--portrait-radar-height) + 11px);
-  right:7px;left:auto;transform:none;width:max-content;
-  max-width:calc(100% - var(--portrait-status-width) - 21px)
- }
-}

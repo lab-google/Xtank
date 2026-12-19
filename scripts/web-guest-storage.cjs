@@ -9,8 +9,8 @@ const path=require('node:path');
  const dir=process.argv[3],browser=await chromium.launch({executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE,
    args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  try{
-  for(const [width,height] of [[390,844],[1366,768]]){
-   const ctx=await browser.newContext({viewport:{width,height},hasTouch:width===390,isMobile:width===390});
+  for(const [width,height] of [[844,390],[1366,768]]){
+   const ctx=await browser.newContext({viewport:{width,height},hasTouch:width===844,isMobile:width===844});
    try{
     await ctx.route(/^https?:/,r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort());
     await ctx.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Storage denied','SecurityError');}}));

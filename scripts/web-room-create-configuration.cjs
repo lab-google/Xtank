@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 (async()=>{
- const width=Number(process.env.XTANK_QA_WIDTH||1366),mobile=width===390;
+ const width=Number(process.env.XTANK_QA_WIDTH||1366),mobile=width===390||width===844;
  const base=process.env.XTANK_QA_URL||'http://127.0.0.1:4238/Xtank/';
  const remote=base.startsWith('https://lab-google.github.io/Xtank/');
  assert.ok(remote||/^http:\/\/127\.0\.0\.1:\d+\/Xtank\//.test(base));
@@ -14,7 +14,7 @@ const {chromium}=require('playwright');
  if(remote&&process.env.HTTPS_PROXY)launch.proxy={server:process.env.HTTPS_PROXY};
  const browser=await chromium.launch(launch);
  try{
-  const page=await browser.newPage({viewport:{width,height:mobile?844:768},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',
+  const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width,height:768},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',
    ignoreHTTPSErrors:remote&&!!process.env.HTTPS_PROXY});
   page.setDefaultTimeout(45000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));

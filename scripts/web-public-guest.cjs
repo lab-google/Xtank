@@ -13,8 +13,8 @@ const {chromium}=require('playwright');
  try{
   for(let n=0;n<60;n++){try{if((await fetch(url)).ok)break;}catch{}if(n===59)throw Error('Preview unavailable');await new Promise(done=>setTimeout(done,300));}
   browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
-  const mobile=process.env.XTANK_QA_WIDTH==='390';
-  page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1366,height:768},isMobile:mobile,hasTouch:mobile});
+  const mobile=['390','844'].includes(process.env.XTANK_QA_WIDTH);
+  page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1366,height:768},isMobile:mobile,hasTouch:mobile});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.locator('#xtankAuthForm').waitFor({state:'visible'});

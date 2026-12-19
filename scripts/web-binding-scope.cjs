@@ -2,7 +2,7 @@
 // Start a real guest match after abandoning key capture; never change a signed-in profile.
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
 (async()=>{
- const width=Number(process.env.XTANK_QA_WIDTH||1366),mobile=width===390,base=process.env.XTANK_QA_URL||'http://127.0.0.1:4189/Xtank/',remote=base.startsWith('https://lab-google.github.io/Xtank/');
+ const width=Number(process.env.XTANK_QA_WIDTH||1366),mobile=width===390||width===844,base=process.env.XTANK_QA_URL||'http://127.0.0.1:4189/Xtank/',remote=base.startsWith('https://lab-google.github.io/Xtank/');
  if(!remote&&!/^http:\/\/127\.0\.0\.1:\d+\/Xtank\//.test(base))throw Error('Expected XTANK Pages or the local preview');
  const baseline=process.env.XTANK_OLD_CAPTURE==='1',out=process.env.XTANK_QA_OUT||'test-results';
  fs.mkdirSync(out,{recursive:true});
@@ -11,7 +11,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  if(remote&&process.env.HTTPS_PROXY)opt.proxy={server:process.env.HTTPS_PROXY};
  const browser=await chromium.launch(opt);
  try{
-  const page=await browser.newPage({viewport:{width,height:mobile?844:768},isMobile:mobile,hasTouch:mobile,
+  const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width,height:768},isMobile:mobile,hasTouch:mobile,
     serviceWorkers:'block'});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(45000);
   await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#xtankGuestContinue').click();

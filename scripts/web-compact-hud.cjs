@@ -20,8 +20,9 @@ async function run(){
       args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage'],
     });
     const requested=process.env.XTANK_QA_SIZE;
-    const sizes=requested?[requested.split('x').map(Number)]:[[320,568],[359,640],[390,844],[600,960]];
+    const sizes=requested?[requested.split('x').map(Number)]:[[568,320],[667,375],[844,390],[960,600]];
     for(const [width,height] of sizes){
+      assert.ok(width>height,"mobile combat acceptance requires landscape");
       const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
       try{
         const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -44,14 +45,14 @@ async function run(){
         });
         console.log('LAYOUT',width+'×'+height,'panel overlaps',JSON.stringify(layout.overlaps));
         assert.deepEqual(layout.overlaps,[],'HP/shield must not overlap any control, selected weapon or aim');
-        assert.equal(layout.selector,'grid');
+        assert.notEqual(layout.selector,'none','landscape combat HUD remains visible');
         assert.equal(layout.panels.length,2);
         assert.equal(layout.buttons.length,11);
         for(const {rect} of layout.buttons)assert.ok(rect.width>=44&&rect.height>=38&&rect.left>=0&&rect.right<=width+1&&rect.top>=0&&rect.bottom<=height+1);
         await page.locator('#touchCameraButton').tap();
-        await page.waitForFunction(()=>window.xtankDiagnostics().view.mode===2);
-        await page.locator('#touchCameraButton').tap();
         await page.waitForFunction(()=>window.xtankDiagnostics().view.mode===4);
+        await page.locator('#touchCameraButton').tap();
+        await page.waitForFunction(()=>window.xtankDiagnostics().view.mode===2);
         const forward=page.getByRole('button',{name:'前進'});
         const box=await forward.boundingBox(),point={x:box.x+box.width/2,y:box.y+box.height/2};
         const initial=await page.evaluate(()=>{const p=window.xtankDiagnostics().match.tanks[0];return {x:p.x,z:p.z};});

@@ -17,7 +17,7 @@ async function main(){
   }
   browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
-  for(const [width,height,touch] of [[1366,768,false],[390,844,true]]){
+  for(const [width,height,touch] of [[1366,768,false],[844,390,true]]){
    const page=await browser.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch,deviceScaleFactor:1});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.addInitScript(()=>localStorage.setItem('xtank_practice_gear_v1',JSON.stringify({
