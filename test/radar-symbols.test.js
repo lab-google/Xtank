@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {radarContact,drawRadarSymbol,drawRadarLegend,radarLegendLabel,RADAR_SYMBOLS} from '../src/radar-symbols.js';
+import {radarContact,drawRadarSymbol,drawRadarForwardCue,radarForwardCuePath,drawRadarLegend,radarLegendLabel,RADAR_SYMBOLS} from '../src/radar-symbols.js';
 
 const player={id:'player',alive:true,team:0,x:0,z:0,kind:'X',radarTime:0,abilityTime:0};
 const other={...player,id:'bot',x:60,team:1};
@@ -64,4 +64,47 @@ test('battle radar paint and accessible labels show only symbols relevant to the
     assert.match(label,/尖端表示車身朝向/);
     for(const text of ['自己','隊友','敵方','旗幟'])assert.equal(label.includes(text),expected.includes(text));
   }
+});
+
+
+test('forward chevron follows camera direction; do not duplicate an aligned hull triangle',()=>{
+ const room={width:128,height:128};
+ for(const [look,hull] of [[0,0],[Math.PI-.01,-Math.PI+.01],[.24,0],[NaN,0],[0,Infinity]]){
+  assert.equal(radarForwardCuePath(64,64,look,hull,room),null);
+ }
+ for(const look of [Math.PI,Math.PI/2,-Math.PI/2,Math.PI/4]){
+  const dir=[-Math.sin(look),-Math.cos(look)];
+  const hull=look+Math.PI/2;
+  const [a,tip,b]=radarForwardCuePath(64,64,look,hull,room);
+  const dx=tip[0]-(a[0]+b[0])/2,dy=tip[1]-(a[1]+b[1])/2;
+  assert.ok(Math.hypot(dx-dir[0]*4,dy-dir[1]*4)<1e-9);
+ }
+ assert.match(radarLegendLabel('FLAG_HOLD',true),/尖端表示車身朝向.*白箭頭代表按前進/);
+ assert.doesNotMatch(radarLegendLabel('FLAG_HOLD',false),/白箭頭/);
+});
+
+test('white cue stays inside all thin map margins and leaves the original home icon clear',()=>{
+ const room={width:128,height:128};
+ for(const [x,y,angle] of [[1,16,Math.PI/2],[60,1,0],[127,60,-Math.PI/2],[60,127,Math.PI],[1,1,Math.PI/4]]){
+  const path=radarForwardCuePath(x,y,angle,angle+Math.PI/2,room);
+  assert.ok(path);
+  assert.ok(path.every(([px,py])=>px>=2.2&&py>=2.2&&px<=125.8&&py<=125.8));
+  const [a,tip,b]=path;
+  const dx=tip[0]-(a[0]+b[0])/2,dy=tip[1]-(a[1]+b[1])/2;
+  assert.ok(Math.hypot(dx+Math.sin(angle)*4,dy+Math.cos(angle)*4)<1e-8,'moving the cue inside its clip must not turn it');
+ }
+ const playerX=64,home={x:77,y:64};
+ const path=radarForwardCuePath(playerX,64,-Math.PI/2,0,{...room,home});
+ assert.ok(path);
+ assert.ok(path.every(([x])=>x<playerX-6),'occluded east anchor moves to the left but still points east');
+ assert.ok(path[1][0]>path[0][0]);
+});
+
+test('radar guide strokes an opaque white chevron over a dark border, without adding a new contact',()=>{
+ const calls=[];
+ const ctx=Object.fromEntries(['save','restore','beginPath','moveTo','lineTo'].map(key=>[key,(...args)=>calls.push([key,...args])]));
+ ctx.stroke=()=>calls.push(['stroke',ctx.strokeStyle,ctx.lineWidth]);
+ drawRadarForwardCue(ctx,60,60,-Math.PI/2,0,{width:128,height:128});
+ assert.deepEqual(calls.filter(call=>call[0]==='stroke'),[['stroke','#081725',4.1],['stroke','#f6fcff',2.2]]);
+ assert.equal(calls[0][0],'save');assert.equal(calls.at(-1)[0],'restore');
 });

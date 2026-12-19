@@ -28,7 +28,7 @@ import {createMuzzleFlash,visibleCombatEffect,effectStep,muzzleLocalPosition,cre
 import {readPracticeGear} from './guest-gear.js';
 import {hudItemState} from './hud-item-state.js';
 import {chessBoardTiles,fitMapField} from './map-geometry.js';
-import {radarContact,drawRadarSymbol,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
+import {radarContact,drawRadarSymbol,drawRadarForwardCue,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localMatchRecap,localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
@@ -1557,6 +1557,10 @@ function drawMap(){
     drawRadarSymbol(ctx,'flag',match.flag.x*scale,match.flag.z*scale,'#ffdc42');
   }
   const own=match.tanks[0];
+  const flagGuide=spectating?null:flagHomeGuidance(match,own);
+  const home=flagGuide?flagHomeBase(own.team,WIDTH,DEPTH):null;
+  const house=home?{x:home.x*scale,y:home.z*scale-6}:null;
+  const canGuide=!spectating&&own?.id==='player'&&own.alive&&!resultShown&&!match.ended&&CAMERA_MODES.includes(cameraMode);
   for(const t of match.tanks){
     const symbol=radarContact(own,t,match.mode);
     if(!symbol)continue;
@@ -1569,12 +1573,11 @@ function drawMap(){
     if(b.owner!=='player'&&!(match.mode!=='FFA'&&b.team===own.team)&&!(own.radarTime>0||(own.kind==='A'&&own.abilityTime>0)))continue;
     const x=b.x*scale,y=b.z*scale;ctx.beginPath();ctx.moveTo(x-2.5,y-2.5);ctx.lineTo(x+2.5,y+2.5);ctx.moveTo(x+2.5,y-2.5);ctx.lineTo(x-2.5,y+2.5);ctx.strokeStyle='#ffbd63';ctx.lineWidth=1.5;ctx.stroke();
   }
-  const flagGuide=spectating?null:flagHomeGuidance(match,own);
-  const home=flagGuide?flagHomeBase(own.team,WIDTH,DEPTH):null;
+  if(canGuide)drawRadarForwardCue(ctx,own.x*scale,own.z*scale,fpsYaw,own.yaw,{width,height,home:house});
   // Anchor the bottom of the house above the scoring center so the tank
   // at that location can still be seen (including its original spawn).
-  if(home)drawFlagHomeMarker(ctx,home.x*scale,home.z*scale-6,flagGuide.carrying);
-  const defaultRadarLabel=radarLegendLabel(match.mode);
+  if(house)drawFlagHomeMarker(ctx,house.x,house.y,flagGuide.carrying);
+  const defaultRadarLabel=radarLegendLabel(match.mode,canGuide);
   const label=home?defaultRadarLabel+'、房子是我方基地（'+flagGuide.name+'）':defaultRadarLabel;
   if(canvas.getAttribute('aria-label')!==label)canvas.setAttribute('aria-label',label);
   ctx.restore();

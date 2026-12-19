@@ -12,8 +12,9 @@ const DESCRIPTIONS=Object.freeze({
 });
 const radarLegendSymbols=mode=>RADAR_SYMBOLS.filter(([kind])=>
   (kind!=='ally'||mode!=='FFA')&&(kind!=='flag'||mode==='FLAG_HOLD'));
-export function radarLegendLabel(mode){
-  return '戰場雷達：'+radarLegendSymbols(mode).map(([kind])=>DESCRIPTIONS[kind]).join('、');
+export function radarLegendLabel(mode,hasForwardCue=false){
+  const navigation=hasForwardCue?'、方向不同時，白箭頭代表按前進會往哪裡':'';
+  return '戰場雷達：'+radarLegendSymbols(mode).map(([kind])=>DESCRIPTIONS[kind]).join('、')+navigation;
 }
 
 export function radarContact(own,t,mode){
@@ -43,6 +44,52 @@ export function drawRadarSymbol(ctx,kind,x,y,color,yaw=0){
   if(kind==='flag')poly([[-3,-4],[4,-4],[1,0],[-1,0],[-1,4],[-3,4]]);
   ctx.fillStyle=color;ctx.fill();
   ctx.strokeStyle='#071018';ctx.lineWidth=1;ctx.stroke();
+}
+
+// The triangle still tracks the physical tank. Look/movement heading can
+// differ while the tank is stopped, strafing or reversing. Draw the local
+// intended forward direction without changing the contact list or the map.
+export function radarForwardCuePath(x,y,lookYaw,hullYaw,{width,height,home=null}){
+  if(![x,y,lookYaw,hullYaw,width,height].every(Number.isFinite)||
+     Math.cos(lookYaw-hullYaw)>=Math.cos(Math.PI/12))return null;
+  const dx=-Math.sin(lookYaw),dy=-Math.cos(lookYaw);
+  const pathAt=(tx,ty)=>[
+    [tx-4*dx+3.2*dy,ty-4*dy-3.2*dx],
+    [tx,ty],
+    [tx-4*dx-3.2*dy,ty-4*dy+3.2*dx],
+  ];
+  // Keep the chevron fully inside the playable field, with the house and
+  // the tank itself having priority near the edges and at the spawn/base.
+  const padded=2.2;
+  const usable=path=>{
+    const minX=Math.min(...path.map(p=>p[0]))-padded,maxX=Math.max(...path.map(p=>p[0]))+padded;
+    const minY=Math.min(...path.map(p=>p[1]))-padded,maxY=Math.max(...path.map(p=>p[1]))+padded;
+    const excludes=(cx,cy,r)=>cx+r<minX||cx-r>maxX||cy+r<minY||cy-r>maxY;
+    return minX>=0&&minY>=0&&maxX<=width&&maxY<=height
+      &&excludes(x,y,4.5)&&(!home||excludes(home.x,home.y,7));
+  };
+  for(const distance of [13,16,-10,-14]){
+    const route=pathAt(x+dx*distance,y+dy*distance);
+    if(usable(route))return route;
+  }
+  // At a map corner the two in-line anchors can both leave the clip.
+  // Move only the anchor inward, preserving the direction and shape.
+  if(width<22||height<22)return null;
+  const clamp=(a,max)=>Math.max(9,Math.min(max-9,a));
+  for(const distance of [14,-14]){
+    const path=pathAt(clamp(x+dx*distance,width),clamp(y+dy*distance,height));
+    if(usable(path))return path;
+  }
+  return null;
+}
+
+export function drawRadarForwardCue(ctx,x,y,lookYaw,hullYaw,bounds){
+  const path=radarForwardCuePath(x,y,lookYaw,hullYaw,bounds);
+  if(!path)return;
+  ctx.save();ctx.beginPath();ctx.moveTo(...path[0]);ctx.lineTo(...path[1]);ctx.lineTo(...path[2]);
+  ctx.lineJoin=ctx.lineCap='round';
+  ctx.lineWidth=4.1;ctx.strokeStyle='#081725';ctx.stroke();
+  ctx.lineWidth=2.2;ctx.strokeStyle='#f6fcff';ctx.stroke();ctx.restore();
 }
 
 export function drawRadarLegend(ctx,w,y,mode){
