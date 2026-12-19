@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {MAPS} from '../src/simulation.js';
-import {createDeskLamp,createPencilVisual,createChipVisual,createCapacitorVisual} from '../src/arena-props.js';
+import {createDeskLamp,createPencilVisual,createChipVisual,createCapacitorVisual,createResistorVisual} from '../src/arena-props.js';
 import {createTankVisual,animateTankVisual,disposeTankVisual} from '../src/tank-visuals.js';
 test('new desk and circuit models remain within actual obstacle envelopes',()=>{
  for(const [map,constructors] of [['desk',{lamp:createDeskLamp,pencil:createPencilVisual}],['circuit',{chip:createChipVisual,capacitor:createCapacitorVisual}]]){
@@ -73,4 +73,74 @@ test('original lamp profile has distinct rubber, enamel and rolled metal bands i
   m.geometry?.dispose();
   if(m.material){m.material.map?.dispose();m.material.bumpMap?.dispose();m.material.dispose();}
  });
+});
+
+
+test('both PCB resistors retain the original box buffers and ten floor contacts without a coplanar shell',()=>{
+ const shapes=MAPS.circuit.obstacles.filter(o=>o.name.startsWith('resistor-')),padMat=new THREE.MeshStandardMaterial();
+ assert.equal(shapes.length,2);
+ const generated=shapes.map(o=>createResistorVisual(o,padMat));
+ try{
+  for(let i=0;i<generated.length;i++){
+   const o=shapes[i],g=generated[i],w=o.x2-o.x1,h=o.height,d=o.z2-o.z1;
+   const block=g.getObjectByName('pcb-solid-resistor'),pads=g.getObjectByName('pcb-resistor-board-pads');
+   assert.equal(g.children.length,2);
+   assert.equal(block.isMesh,true);
+   const original=new THREE.BoxGeometry(w,h,d);
+   for(const attr of ['position','normal'])assert.deepEqual(block.geometry.getAttribute(attr).array,original.getAttribute(attr).array);
+   assert.deepEqual(block.geometry.index.array,original.index.array);
+   original.dispose();
+   g.updateMatrixWorld(true);
+   const bb=new THREE.Box3().setFromObject(block);
+   assert.ok(bb.min.distanceTo(new THREE.Vector3(o.x1,0,o.z1))<1e-6);
+   assert.ok(bb.max.distanceTo(new THREE.Vector3(o.x2,o.height,o.z2))<1e-6);
+   const uv=block.geometry.getAttribute('uv'),normal=block.geometry.getAttribute('normal');
+   for(let j=0;j<uv.count;j++){
+    const band=Math.abs(normal.getX(j))>.5?2:Math.abs(normal.getY(j))>.5?1:0;
+    assert.ok(uv.getX(j)>.04&&uv.getX(j)<.96);
+    assert.equal(Math.floor(uv.getY(j)*3),band);
+   }
+   assert.equal(pads.count,10);assert.equal(pads.isInstancedMesh,true);
+   assert.equal(pads.material,padMat);assert.equal(pads.castShadow,true);assert.equal(pads.receiveShadow,true);
+   const matrix=new THREE.Matrix4(),p=new THREE.Vector3();let j=0;
+   for(let x=-2;x<=2;x++)for(const side of [-1,1]){
+    pads.getMatrixAt(j++,matrix);p.setFromMatrixPosition(matrix);
+    assert.ok(p.distanceTo(new THREE.Vector3(x*.8,.019,side*(d*.5+.22)))<1e-6);
+   }
+  }
+  const textures=generated.map(g=>g.children[0].material.map);
+  assert.notEqual(textures[0],textures[1]);
+  assert.equal(textures[0].image.data,textures[1].image.data,'re-use generated pixels across both assets');
+ }finally{
+  for(const g of generated)for(const m of g.children){
+   m.geometry.dispose();if(m.material===padMat){m.dispose();continue;}
+   m.material.map.dispose();m.material.bumpMap.dispose();m.material.dispose();
+  }
+  padMat.dispose();
+ }
+});
+
+test('coherent PCB solder/ceramic wraps occupy distinct padded atlas bands',()=>{
+ const padMat=new THREE.MeshStandardMaterial(),o=MAPS.circuit.obstacles.find(o=>o.name.startsWith('resistor-'));
+ const g=createResistorVisual(o,padMat),m=g.children[0].material;
+ function sample(texture,band,u,v){
+  const {data,width,height}=texture.image;
+  const x=Math.floor((.045+.91*u)*width),y=Math.floor((band+.045+.91*v)*height/3);
+  return data[(y*width+x)*4];
+ }
+ try{
+  assert.equal(m.map.colorSpace,THREE.SRGBColorSpace);
+  assert.equal(m.bumpMap.colorSpace,THREE.NoColorSpace);
+  assert.equal(m.emissive.getHex(),0);
+  for(const band of [0,1]){
+   const solder=sample(m.map,band,.05,.54),middle=sample(m.map,band,.5,.54);
+   assert.ok(solder-middle>=48,[band,solder,middle].join(' / '));
+  }
+  assert.ok(sample(m.map,2,.55,.52)-sample(m.map,0,.5,.52)>=65,'short face continues the same terminal instead of a blue box edge');
+  assert.ok(sample(m.map,0,.50,.57)-sample(m.map,0,.50,.05)>=40,'ceramic wall and lower bed are distinct');
+  assert.ok(sample(m.bumpMap,0,.50,.52)-sample(m.bumpMap,0,.54,.52)>=17,'etched code is baked into relief rather than overlaid');
+ }finally{
+  for(const obj of g.children)obj.geometry.dispose();
+  g.children[1].dispose();padMat.dispose();m.map.dispose();m.bumpMap.dispose();m.dispose();
+ }
 });

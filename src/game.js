@@ -23,7 +23,7 @@ import {setArenaProfileDetail,arenaProfileGeometries} from './arena-profile-deta
 import {createMapSurfaceDetails} from './map-surface-details.js';
 import {batchStaticBoxes} from './static-box-batch.js';
 import {ceramicDimensions,notebookDimensions} from './desk-props.js';
-import {createDeskLamp,createPencilVisual,createChipVisual,createCapacitorVisual} from './arena-props.js';
+import {createDeskLamp,createPencilVisual,createChipVisual,createCapacitorVisual,createResistorVisual} from './arena-props.js';
 import {createMuzzleFlash,visibleCombatEffect,effectStep,muzzleLocalPosition,createExplosionLayers,effectScreenRadius,guardedEffectOpacity} from './combat-fx.js';
 import {readPracticeGear} from './guest-gear.js';
 import {hudItemState} from './hud-item-state.js';
@@ -414,6 +414,7 @@ function buildLevel(mapId,obstacles){
     if(mapId==='desk'&&o.name.includes('pencil')){levelGroup.add(createPencilVisual(o));continue;}
     if(mapId==='circuit'&&o.name.includes('chip')){levelGroup.add(createChipVisual(o));continue;}
     if(mapId==='circuit'&&o.name.includes('capacitor')){levelGroup.add(createCapacitorVisual(o));continue;}
+    if(mapId==='circuit'&&o.name.startsWith('resistor-')){levelGroup.add(createResistorVisual(o,steel));continue;}
     if(mapId==='chess'&&/rook/.test(o.name)){
       // Rooks are physical tower silhouettes; their authoritative box obstacle
       // remains unchanged for AI, ray blocking and collision detection.
@@ -425,10 +426,8 @@ function buildLevel(mapId,obstacles){
       if(mapId==='chess')material=mat(0x35455e,.4);
       else if(mapId==='circuit')material=mat(0x24445c,.4,.35);
       else material=o.name.includes('notebook')?bluePaper:pencilMat;
-      // Recess circuit casing by 3 cm per face so metallic relief remains visible inside the authoritative footprint.
-      const recess=0; // visible casing fills the authoritative footprint
       const isNotebook=mapId==='desk'&&o.name.includes('notebook');
-      if(!isNotebook)box(o.x2-o.x1-recess,o.height,o.z2-o.z1-recess,material,(o.x1+o.x2)/2,o.height/2,(o.z1+o.z2)/2,levelGroup);
+      if(!isNotebook)box(o.x2-o.x1,o.height,o.z2-o.z1,material,(o.x1+o.x2)/2,o.height/2,(o.z1+o.z2)/2,levelGroup);
       if(isNotebook){
         const w=o.x2-o.x1,h=o.height,d=o.z2-o.z1,cx=(o.x1+o.x2)/2,cz=(o.z1+o.z2)/2;
         const p=notebookDimensions(w,h,d);
@@ -446,22 +445,6 @@ function buildLevel(mapId,obstacles){
         }
         box(w*.45,.014,d*.30,paper,cx,h+.007,cz-d*.19,levelGroup).castShadow=false;
         for(let i=0;i<5;i++)box(w*.34,.012,.035,steel,cx,h+.020,cz-d*.29+i*d*.045,levelGroup).castShadow=false;
-      } else if(mapId==='circuit'){
-        const w=o.x2-o.x1,d=o.z2-o.z1,cx=(o.x1+o.x2)/2,cz=(o.z1+o.z2)/2;
-        const copper=mat(0xc5ad77,.27,.74),insulator=mat(0x202b30,.68),etch=mat(0x91b2ab,.50,.22);
-        {
-          box(w*.76,.06,d*.82,insulator,cx,o.height+.03,cz,levelGroup).castShadow=false;
-          for(const side of [-1,1])box(w*.12,.065,d*.94,copper,cx+side*w*.41,o.height+.032,cz,levelGroup).castShadow=false;
-          for(let i=0;i<4;i++)box(w*.045,.025,d*.81,etch,cx+w*(i-1.5)*.09,o.height+.065,cz,levelGroup).castShadow=false;
-          for(const side of [-1,1]){
-            for(const end of [-1,1])box(w*.13,o.height*.82,.03,copper,cx+end*w*.41,o.height*.50,cz+side*(d*.5-.015),levelGroup).castShadow=false;
-            for(let i=0;i<4;i++)box(w*.045,o.height*.72,.03,etch,cx+w*(i-1.5)*.09,o.height*.5,cz+side*(d*.5-.015),levelGroup).castShadow=false;
-          }
-        }
-        for(let i=-2;i<=2;i++){
-          box(.12,.018,.38,steel,(o.x1+o.x2)/2+(i*.8),.019,o.z1-.22,levelGroup);
-          box(.12,.018,.38,steel,(o.x1+o.x2)/2+(i*.8),.019,o.z2+.22,levelGroup);
-        }
       }
     } else if(mapId==='chess'){
       levelGroup.add(createChessPieceVisual(o));
