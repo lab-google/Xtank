@@ -353,6 +353,18 @@
  #touchControls #touchItemButton{grid-column:1/3}
 }
 
+/* Flag scores are measured against the configured capture limit, not elapsed time. */
+#hud .score-entry[data-capture-progress]{display:inline-grid;min-width:0;gap:3px;text-align:start}
+#hud .score-entry[data-capture-progress]+.score-entry[data-capture-progress]::before{content:none}
+#hud .score-entry[data-capture-progress] progress{
+ display:block;appearance:none;width:100%;height:5px;border:0;overflow:hidden;
+ border-radius:3px;background:#344b61;--capture-fill:#e6edf7
+}
+#hud .score-entry[data-capture-progress][data-own-team] progress{--capture-fill:#ffda57}
+#hud .score-entry[data-capture-progress] progress::-webkit-progress-bar{background:#344b61}
+#hud .score-entry[data-capture-progress] progress::-webkit-progress-value{background:var(--capture-fill)}
+#hud .score-entry[data-capture-progress] progress::-moz-progress-bar{background:var(--capture-fill)}
+
 /* The score and persistent flag objective share one HUD footprint. */
 #flagObjectiveHud[hidden]{display:none}
 #flagObjectiveHud:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 6px;width:100%;max-width:100%;margin:4px 0 0;padding-top:4px;border-top:1px solid #63788e;color:#e6eef9;font-size:clamp(10px,1vw,14px);line-height:1.3;white-space:normal;text-align:center}

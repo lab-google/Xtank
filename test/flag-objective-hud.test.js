@@ -8,7 +8,8 @@ test('flag information distinguishes self, ally, enemy and an unassigned viewer 
  const ally={id:'teammate',team:0,alive:true,name:'Non-public name'};
  const enemy={id:'opponent',team:1,alive:true,name:'Invisible opposing name',x:101,z:202,kind:'S',abilityTime:3};
  const match={mode:'FLAG_HOLD',flag:{holder:null,respawn:0},tanks:[player,ally,enemy]};
- assert.deepEqual(flagObjectiveHud(match,player),{phase:'ground',label:'旗幟在場上',detail:'看小地圖搶旗'});
+ assert.deepEqual(flagObjectiveHud(match,player),{phase:'ground',label:'旗幟在場上',detail:'看雷達黃旗，取旗回我方房子'});
+ assert.deepEqual(flagObjectiveHud(match),{phase:'ground',label:'旗幟在場上',detail:'小地圖的黃色旗幟可拾取'});
  match.flag.holder='player';
  assert.deepEqual(flagObjectiveHud(match,player),{phase:'self',label:'你持旗',detail:'回金色房子得分'});
  match.flag.holder='teammate';

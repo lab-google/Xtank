@@ -31,10 +31,15 @@ export function localTeamResult(match,rows){
 }
 
 export function matchScoreboard(match,player,showOwnTeam=true){
+  const flagGoal=match.mode==='FLAG_HOLD'&&Number.isInteger(match.target)&&match.target>0?match.target:null;
   const entries=match.mode==='FFA'
     ? [{text:'你的擊殺 '+player.kills,own:false},{text:'榜首 '+Math.max(...match.tanks.map(tank=>tank.score)),own:false}]
-    : teamScoreRows(match.mode,match.scores,showOwnTeam?player?.team:null).map(row=>({text:row.label+' '+row.points,own:row.own}));
-  const target=match.mode==='FFA'?'':'勝利目標 '+match.target;
+    : teamScoreRows(match.mode,match.scores,showOwnTeam?player?.team:null).map(({label,points,own})=>{
+      if(flagGoal===null)return {text:label+' '+points,own};
+      return {text:label+' '+points+'/'+flagGoal,own,
+        captureProgress:{value:points,max:flagGoal,label:label+'奪旗進度'+(own?'（我方）':'')}};
+    });
+  const target=match.mode==='FFA'?'':flagGoal===null?'勝利目標 '+match.target:'先達 '+flagGoal+' 旗獲勝';
   const seconds=Math.max(0,Math.ceil(match.time));
   const clock=match.time===null?'不限時':String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
   return {entries,target,clock};

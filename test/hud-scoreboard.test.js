@@ -16,11 +16,31 @@ test('the eight-team HUD stays in team order; the real team 8 is marked, not the
 
 test('flag and free-for-all retain their scoring meanings and clocks; FFA has no teams',()=>{
   const flag=matchScoreboard({mode:'FLAG_HOLD',scores:[2,3],target:5,time:null},{team:1});
-  assert.deepEqual(flag,{entries:[{text:'紅隊 2',own:false},{text:'藍隊 3',own:true}],target:'勝利目標 5',clock:'不限時'});
+  assert.deepEqual(flag,{entries:[
+    {text:'紅隊 2/5',own:false,captureProgress:{value:2,max:5,label:'紅隊奪旗進度'}},
+    {text:'藍隊 3/5',own:true,captureProgress:{value:3,max:5,label:'藍隊奪旗進度（我方）'}}
+  ],target:'先達 5 旗獲勝',clock:'不限時'});
   const ffa=matchScoreboard({mode:'FFA',tanks:[{score:2},{score:6}],time:63},{kills:2,team:0});
   assert.deepEqual(ffa,{entries:[{text:'你的擊殺 2',own:false},{text:'榜首 6',own:false}],target:'',clock:'01:03'});
   assert.deepEqual(teamScoreRows('FFA',[1,0],0,true),[]);
   assert.equal(localTeamResult({},[]),null);
+});
+
+test('flag HUD follows the actual capture count and capacity for short and long matches',()=>{
+  for(const target of [1,2,20]){
+    const game=new Game({mode:'FLAG_HOLD',size:2,flagTarget:target,teamAssignments:[1,0]});
+    const atStart=matchScoreboard(game,game.tanks[0]);
+    game.scores[1]=target;
+    const scored=matchScoreboard(game,game.tanks[0]);
+    assert.deepEqual(atStart.entries.map(e=>e.captureProgress.value),[0,0]);
+    assert.deepEqual(scored.entries.map(e=>e.captureProgress.value),[0,target]);
+    assert.deepEqual(scored.entries.map(e=>e.captureProgress.max),[target,target]);
+    assert.equal(scored.entries[0].own,false);
+    assert.equal(scored.entries[1].own,true);
+    assert.equal(scored.clock,'不限時');
+    const spectator=matchScoreboard(game,game.tanks[0],false);
+    assert.ok(spectator.entries.every(e=>!e.own&&!e.captureProgress.label.includes('我方')));
+  }
 });
 
 test('the score breakdown ranks eight teams from unmodified simulation scores and points',()=>{

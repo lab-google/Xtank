@@ -1419,8 +1419,18 @@ function updateHUD(){
   const scoreEntries=el('scoreEntries'),scoreKey=score.entries.map(entry=>entry.text+Number(entry.own)).join('|');
   if(scoreEntries.dataset.current!==scoreKey){
     scoreEntries.replaceChildren(...score.entries.map(entry=>{
-      const cell=document.createElement('span');cell.className='score-entry';cell.textContent=entry.text;
-      if(entry.own)cell.append(markOwnTeam(cell));
+      const cell=document.createElement('span');cell.className='score-entry';
+      const progress=entry.captureProgress;
+      const caption=progress?document.createElement('span'):cell;caption.textContent=entry.text;
+      if(entry.own)caption.append(markOwnTeam(cell));
+      if(progress){
+        const meter=document.createElement('progress');
+        meter.max=progress.max;meter.value=progress.value;
+        meter.setAttribute('aria-label',progress.label);
+        meter.setAttribute('aria-valuetext',progress.value+' / '+progress.max+' 旗');
+        cell.dataset.captureProgress='';
+        cell.append(caption,meter);
+      }
       return cell;
     }));
     scoreEntries.dataset.current=scoreKey;
