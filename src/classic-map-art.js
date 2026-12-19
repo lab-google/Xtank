@@ -50,24 +50,98 @@ export function createContinuousRoofGeometry(o){
  }
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();geo.computeBoundingBox();return geo;
 }
+// A courtyard wall is solid, not a row of little doors. Keep the outline
+// and its three original solid layers, and put the courses in an opaque
+// power-of-two atlas rather than adding separate panels in front of it.
+const wallUvInset=.028;
+let courtyardPixels=null;
+function courtyardMaterial(){
+ const size=512;
+ if(!courtyardPixels){
+  const color=new Uint8Array(size*size*4),relief=new Uint8Array(color.length);
+  const frac=x=>x-Math.floor(x),wrap=(n,p)=>(n%p+p)%p;
+  const bounds=(v)=>Math.max(0,Math.min(1,v));
+  const wave=x=>Math.exp(-(x*x));
+  for(let y=0;y<size;y++){
+   const band=Math.floor((y+.5)*3/size),v=bounds((frac((y+.5)*3/size)-wallUvInset)/(1-2*wallUvInset));
+   const courses=band===0?2:band===1?3:1;
+   const row=Math.min(courses-1,Math.floor(v*courses));
+   const fy=v*courses-row;
+   for(let x=0;x<size;x++){
+    const u=(x+.5)/size,count=band===0?4:band===1?5:14;
+    const column=u*count+(row%2)*.5,index=wrap(Math.floor(column),count),fx=frac(column);
+    const grain=Math.sin(u*count*Math.PI*18+fy*15)*1.9+Math.sin(u*Math.PI*126-v*29)*2.6;
+    const drift=Math.sin(u*Math.PI*12+row)*.013;
+    const joint=Math.min(fx,1-fx,fy+drift,1-fy-drift);
+    const seam=band===2?wave(Math.min(fx,1-fx)*23):wave(joint*38);
+    const edge=band===2?wave((fy-.18)*19):wave((joint-.028)*44);
+    const block=((index*47+row*23+band*11)%19-9)*1.1;
+    const stone=band===0?[131,130,120]:band===1?[185,179,160]:[83,96,105];
+    const aging=band===0?Math.sin(u*Math.PI*8)*3-(1-v)*21:band===1?v*7:(.48-Math.abs(fx-.50))*23;
+    const tone=grain+block+aging-seam*(band===2?31:44)+edge*(band===2?39:15);
+    const i=(y*size+x)*4;
+    for(let c=0;c<3;c++){
+     color[i+c]=Math.round(stone[c]+tone);
+     relief[i+c]=Math.round(128+grain-seam*36+edge*13);
+    }
+    color[i+3]=relief[i+3]=255;
+   }
+  }
+  courtyardPixels={color,relief};
+ }
+ function texture(data,name,colorSpace){
+  const t=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+  t.name=name;t.colorSpace=colorSpace;t.wrapS=THREE.RepeatWrapping;
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  t.generateMipmaps=true;t.needsUpdate=true;return t;
+ }
+ return new THREE.MeshStandardMaterial({
+  color:0xffffff,roughness:.86,metalness:.02,bumpScale:.06,
+  map:texture(courtyardPixels.color,'seoul-opaque-courtyard-masonry',THREE.SRGBColorSpace),
+  bumpMap:texture(courtyardPixels.relief,'seoul-courtyard-masonry-relief',THREE.NoColorSpace)
+ });
+}
+function courtyardWall(g,o){
+ const finish=courtyardMaterial();
+ classicSolidLayers(o).forEach((layer,band)=>{
+  const {w,d,y0,y1,kind}=layer,h=y1-y0;
+  const part=box(g,finish,w,h,d,0,(y0+y1)/2,0);
+  part.name='solid-'+kind;part.userData.solidLayer=true;
+  const pos=part.geometry.getAttribute('position'),normal=part.geometry.getAttribute('normal'),uv=part.geometry.getAttribute('uv');
+  const perimeter=2*(w+d),repeat=Math.max(1,Math.round(perimeter/18))/perimeter;
+  for(let i=0;i<uv.count;i++){
+   const x=pos.getX(i)+w*.5,z=pos.getZ(i)+d*.5,y=pos.getY(i)/h+.5;
+   const nx=normal.getX(i),ny=normal.getY(i),nz=normal.getZ(i);
+   // Keep the same masonry pitch on the short end, follow the full
+   // perimeter, and wrap the last corner on a whole texture period.
+   const around=nz<-.5?x:nx>.5?w+z:nz>.5?w+d+(w-x):2*w+d+(d-z);
+   const u=Math.abs(ny)>.5?(d>w?z:x)*repeat:around*repeat;
+   const v=Math.abs(ny)>.5?(d>w?x/w:z/d):y;
+   uv.setXY(i,u,(band+wallUvInset+(1-2*wallUvInset)*v)/3);
+  }
+ });
+ return g;
+}
+
 export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
  if(!isClassicMap(mapId)||o.type!=='box')throw Error('INVALID_CLASSIC_OBSTACLE');
  const g=new THREE.Group(),w=o.x2-o.x1,d=o.z2-o.z1,h=o.height;
  g.name=o.name;g.position.set((o.x1+o.x2)/2,0,(o.z1+o.z2)/2);
  g.userData.collidable=true;g.userData.obstacleName=o.name;
  if(mapId==='railway')return railwayArmor(g,o,sharedRailwayMaterial);
+ if(mapId==='seoul'&&o.style==='wall')return courtyardWall(g,o);
  // All solid layers are shared with the authoritative projectile geometry.
  // Fine panels are surface markings (planes), never detached solid props.
- const seoul=mapId==='seoul',wall=o.style==='wall',hall=o.style==='hall',gate=o.style==='gate',locomotive=o.style==='locomotive',coach=o.style==='coach',freight=o.style==='freight',wagon=['wagon','locomotive','coach','freight'].includes(o.style);
- const lower=mat(seoul?0x8d877a:0x333b40),body=mat(seoul?(wall?0xb9b0a0:0xd2b788):locomotive?0x284953:coach?0x315a74:freight?0x914c35:wagon?0x466b64:0x9d8f74,.72,seoul?.03:.32);
- const top=mat(seoul?(wall?0x6b6557:0x33474c):wagon?0x556268:0x756c5b,.52,seoul?.05:.42);
+ const seoul=mapId==='seoul',hall=o.style==='hall',gate=o.style==='gate',locomotive=o.style==='locomotive',coach=o.style==='coach',freight=o.style==='freight',wagon=['wagon','locomotive','coach','freight'].includes(o.style);
+ const lower=mat(seoul?0x8d877a:0x333b40),body=mat(seoul?0xd2b788:locomotive?0x284953:coach?0x315a74:freight?0x914c35:wagon?0x466b64:0x9d8f74,.72,seoul?.03:.32);
+ const top=mat(seoul?0x33474c:wagon?0x556268:0x756c5b,.52,seoul?.05:.42);
  const trim=mat(seoul?0x9d4932:0xcab585,.64,.16),windowMat=mat(seoul?0x2b5148:0x233948,.45,.15);
  const highlight=mat(seoul?0x82928a:0x8e9b9e,.54,.25),dark=mat(seoul?0x41463d:0x263139,.75,.12);
  const dancheong=seoul&&(hall||gate)?[mat(0x325c54),trim,mat(0xc7a45e),mat(0x40546a)]:[];
  const layers=classicSolidLayers(o),base=layers[0].y1,wallTop=layers[1].y1,roof=h-wallTop,stepped=hasSteppedRoof(o),markings=new Map();
  const continuous=seoul&&hasContinuousRoof(o),ridge=continuous?continuousRoofRings(o).at(-1):layers.at(-1);
  applyMapFinish(lower,seoul?'stone':'steel',{repeatX:4,repeatY:2,bump:.06});
- applyMapFinish(body,seoul?(wall?'stone':'paint'):'steel',{repeatX:4,repeatY:2,bump:.045});
+ applyMapFinish(body,seoul?'paint':'steel',{repeatX:4,repeatY:2,bump:.045});
  applyMapFinish(top,seoul?'tile':'steel',{repeatX:3,repeatY:2,bump:.07});
  applyMapFinish(trim,seoul?'wood':'steel',{repeatX:2,repeatY:1,bump:.025});
  function mark(material,x,y,z,width,height,rx,ry){
@@ -110,10 +184,7 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
   const n=Math.max(2,Math.round(span/(seoul?7:coach?6:locomotive?9:5)));
   for(let j=0;j<n;j++){
    const x=span*((j+.5)/n-.5),panelW=span/n*.55;
-   if(wall){
-    face(axis,sign,x,h*.48,panelW,h*.43,lower);
-    for(let row=0;row<4;row++)face(axis,sign,x,h*(.33+row*.10),panelW*.96,.012*h,dark,1);
-   }else if(seoul){
+   if(seoul){
     // Painted pillars, dancheong lintels and wooden lattice panels.
     face(axis,sign,x,h*.56,panelW,h*.36,trim);
     face(axis,sign,x,h*.56,panelW*.78,h*.28,windowMat,1);
@@ -181,7 +252,7 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
   // The continuous tiled surfaces already carry their detail. Retain only a
   // thin ridge cap on the actual top face (no floating old plateau markings).
   roofMark(highlight,0,0,ridge.w*.95,ridge.d*.95,0);
- }else if(seoul&&!wall){
+ }else if(seoul){
   const rw=ridge.w,rd=ridge.d,n=Math.max(5,Math.round(rd/1.4)),tiles=Math.max(5,Math.round(rw/1.9));
   for(let j=0;j<n;j++){
    const z=rd*((j+.5)/n-.5);
@@ -193,7 +264,7 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
   }
   roofMark(highlight,0,0,rw*.98,Math.min(.44,rd*.9),2);
  }else{
-  const rw=ridge.w,rd=ridge.d,n=Math.max(4,Math.round(rd/(wall?2:3.2)));
+  const rw=ridge.w,rd=ridge.d,n=Math.max(4,Math.round(rd/3.2));
   for(let j=0;j<n;j++)roofMark(dark,0,rd*((j+.5)/n-.5),rw*.96,.12);
   if(!seoul){for(const sign of [-1,1])roofMark(highlight,sign*rw*.38,0,.14,rd*.96,1);}
  }

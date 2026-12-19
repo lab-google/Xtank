@@ -76,8 +76,8 @@ test('classic facade inlays have separated depth bands and stay on collision sur
    else if(hasSteppedRoof(o))assert.ok(p.y+scale.y/2<=classicSolidLayers(o)[1].y1+.01,'facade must not float above wall');
    layers.add(Math.round(gap*10000));
   }
-  if(id==='seoul')assert.ok(layers.size>=2,'layered artwork '+o.name);
-  else{const body=model.children.find(m=>m.name==='railway-sloped-armor');assert.ok(body.material.map&&body.material.bumpMap,'railway steel panel surface '+o.name);}
+  if(id==='seoul'&&o.style!=='wall')assert.ok(layers.size>=2,'layered artwork '+o.name);
+  if(id==='railway'){const body=model.children.find(m=>m.name==='railway-sloped-armor');assert.ok(body.material.map&&body.material.bumpMap,'railway steel panel surface '+o.name);}
  }
 });
 
@@ -133,4 +133,54 @@ test('continuous frustum has no invisible stepped collision',()=>{
  assert.ok(roofFrustumDistanceSquared(3.5,2.5,0,a,b)<1e-12);
  assert.ok(Math.abs(roofFrustumDistanceSquared(0,6,0,a,b)-1)<1e-12);
  assert.ok(roofFrustumDistanceSquared(4.9,4.9,4.9,a,b)>1);
+});
+
+
+test('Seoul courtyard walls retain every original solid vertex with a continuous opaque skin',()=>{
+ const walls=MAPS.seoul.obstacles.filter(o=>o.style==='wall');
+ assert.equal(walls.length,2);
+ const models=walls.map(o=>createClassicObstacle('seoul',o));
+ try{
+  for(let j=0;j<walls.length;j++){
+   const o=walls[j],g=models[j],layers=classicSolidLayers(o);
+   assert.equal(g.children.length,layers.length,'no overlay that reads as a false opening');
+   assert.equal(new Set(g.children.map(m=>m.material)).size,1);
+   for(let i=0;i<layers.length;i++){
+    const layer=layers[i],mesh=g.children[i],original=new THREE.BoxGeometry(layer.w,layer.y1-layer.y0,layer.d);
+    assert.equal(mesh.name,'solid-'+layer.kind);
+    assert.equal(mesh.position.y,(layer.y0+layer.y1)/2);
+    assert.equal(mesh.castShadow,true);assert.equal(mesh.receiveShadow,true);
+    for(const a of ['position','normal'])assert.deepEqual(mesh.geometry.getAttribute(a).array,original.getAttribute(a).array);
+    assert.deepEqual(mesh.geometry.index.array,original.index.array);
+    const uv=mesh.geometry.getAttribute('uv'),pos=mesh.geometry.getAttribute('position'),normal=mesh.geometry.getAttribute('normal'),corners=new Map();
+    for(let k=0;k<uv.count;k++){
+     const u=uv.getX(k),v=uv.getY(k),py=pos.getY(k);
+     assert.equal(Math.floor(v*3),i);
+     if(Math.abs(normal.getY(k))>.5)continue;
+     const key=[pos.getX(k),py,pos.getZ(k)].join('/');
+     const other=corners.get(key);
+     if(other!==undefined)assert.ok(Math.abs((u-other)-Math.round(u-other))<1e-5,'same mortar phase at the corner');
+     corners.set(key,u);
+    }
+    assert.equal(corners.size,8);
+    original.dispose();
+   }
+   const {map,bumpMap,transparent,alphaTest,depthWrite,emissive}=g.children[0].material;
+   assert.equal(transparent,false);assert.equal(alphaTest,0);assert.equal(depthWrite,true);assert.equal(emissive.getHex(),0);
+   assert.equal(map.image.width,512);assert.equal(map.image.height,512);
+   assert.equal(map.wrapS,THREE.RepeatWrapping);
+   assert.equal(map.colorSpace,THREE.SRGBColorSpace);assert.equal(bumpMap.colorSpace,THREE.NoColorSpace);
+   const {data,width,height}=map.image;
+   const reds=[0,1,2].map(i=>data[(Math.floor((i+.53)*height/3)*width+Math.floor(width*.46))*4]);
+   assert.ok(reds[1]-reds[0]>=30&&reds[1]-reds[2]>=65,'stone plinth, wall and blue-grey tile cap are distinct');
+   assert.ok(data.every((value,i)=>i%4!==3||value===255));
+  }
+  assert.notEqual(models[0].children[0].material.map,models[1].children[0].material.map);
+  assert.equal(models[0].children[0].material.map.image.data,models[1].children[0].material.map.image.data);
+ }finally{
+  for(const g of models){
+   for(const obj of g.children)obj.geometry.dispose();
+   const material=g.children[0].material;material.map.dispose();material.bumpMap.dispose();material.dispose();
+  }
+ }
 });
