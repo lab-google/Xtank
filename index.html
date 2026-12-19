@@ -18,7 +18,13 @@
     </header>
     <section id="hud" hidden>
       <div id="pilotRecoveryHud" hidden><strong role="status" aria-live="polite"></strong><span></span></div>
-      <div id="aimReticle" aria-hidden="true"></div>
+      <div id="aimReticle" aria-hidden="true">
+        <svg viewBox="0 0 34 34" focusable="false">
+          <defs><path id="lobbyReticleOutline" d="M17 8a9 9 0 1 1 0 18 9 9 0 1 1 0-18ZM17 2v4M32 17h-4M17 32v-4M2 17h4"/></defs>
+          <use class="reticle-edge" href="#lobbyReticleOutline"/>
+          <use class="reticle-face" href="#lobbyReticleOutline"/>
+        </svg>
+      </div>
       <div class="classic-hud-wing classic-hud-left" aria-label="武器及裝甲儀表">
         <div class="classic-hud-icon"><span id="hudWeaponIcon"></span><strong id="hudWeaponAmmo">—</strong></div>
         <div class="classic-hud-health"><div class="classic-hud-meter-title"><span>能量／裝甲</span><strong id="hpText">100/100</strong></div><div class="meter"><div id="hpBar" class="fill hp"></div></div></div>
