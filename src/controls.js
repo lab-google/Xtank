@@ -28,6 +28,18 @@ export function saveBindings(storage,bindings,playerId=null){storage.setItem(bin
 export function displayCode(code){if(code==='WheelUp')return '滑鼠滾輪上';if(code==='WheelDown')return '滑鼠滾輪下';if(code==='Space')return '空白鍵';if(code==='ControlLeft')return 'Ctrl（左）';if(code==='ControlRight')return 'Ctrl（右）';if(code==='Escape')return 'Esc';if(code.startsWith('Key'))return code.slice(3);if(code.startsWith('Digit'))return code.slice(5);return {ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}[code]||code}
 
 
+// Escape is still a route back even if both editable pause actions change.
+export const pauseControlKeys=bindings=>[...new Set([bindings.pause,bindings.menu,'Escape'])];
+export function pilotGuideKeys(bindings){
+ return {
+  forward:displayCode(bindings.forward),backward:displayCode(bindings.backward),
+  left:displayCode(bindings.left),right:displayCode(bindings.right),
+  camera:displayCode(bindings.camera),zoomIn:displayCode(bindings.zoomIn),zoomOut:displayCode(bindings.zoomOut),
+  pause:pauseControlKeys(bindings).map(displayCode).join('／')
+ };
+}
+
+
 // The simulation accepts one toggle bit per sample. Two intentional edges
 // before that sample cancel each other; a sticky true would swallow "off".
 export function createToggleLatch(){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_BINDINGS,assignBinding,normalizeBindings,loadBindings,saveBindings,isAllowedCode,createPointerHolds} from '../src/controls.js';
+import {DEFAULT_BINDINGS,assignBinding,normalizeBindings,loadBindings,saveBindings,isAllowedCode,createPointerHolds,pauseControlKeys,pilotGuideKeys} from '../src/controls.js';
 test('unique defaults for movement, skills, weapons, consumables',()=>{
  assert.equal(Object.keys(DEFAULT_BINDINGS).length,26);
  assert.equal(new Set(Object.values(DEFAULT_BINDINGS)).size,26);
@@ -40,4 +40,16 @@ test('reset drops all movement pointers and stale releases cannot affect their s
  assert.equal(t.has('right'),false);assert.equal(t.has('forward'),false);
  t.press('left',1);t.release('right',1);assert.equal(t.has('left'),true);
  t.release('left',1);assert.equal(t.has('left'),false);
+});
+
+test('player-facing guide shows actual keyboard, camera and zoom mappings, never stale defaults',()=>{
+ let changed=assignBinding(DEFAULT_BINDINGS,'camera','KeyO');
+ changed=assignBinding(changed,'pause','KeyI');
+ changed=assignBinding(changed,'menu','KeyU');
+ changed=assignBinding(changed,'zoomIn','ArrowUp');
+ assert.deepEqual(pilotGuideKeys(changed),{
+  forward:'W',backward:'S',left:'A',right:'D',camera:'O',zoomIn:'↑',zoomOut:'滑鼠滾輪下',pause:'I／U／Esc'
+ });
+ assert.deepEqual(pauseControlKeys(changed),['KeyI','KeyU','Escape']);
+ assert.deepEqual(pauseControlKeys(DEFAULT_BINDINGS),['KeyP','Escape']);
 });

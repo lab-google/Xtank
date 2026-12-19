@@ -34,7 +34,7 @@ import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localMatchRecap,localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
 import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
-import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds} from './controls.js';
+import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds,pauseControlKeys,pilotGuideKeys} from './controls.js';
 import * as THREE from 'three';
 import './style.css';
 import {equipmentIcon} from './equipment-icon.js';
@@ -526,6 +526,25 @@ let bindings;
 try{bindings=loadBindings(localPreferencesStorage())}catch{bindings={...DEFAULT_BINDINGS}}
 let waitingForBinding=null;
 let pendingCloudBindings=Promise.resolve();
+const coarsePilotPointer=matchMedia('(pointer: coarse)');
+const pilotGuideTemplate=el('pilotGuideTemplate');
+for(const guide of document.querySelectorAll('[data-pilot-guide]'))guide.append(pilotGuideTemplate.content.cloneNode(true));
+const pilotKeyHints=Array.from(document.querySelectorAll('[data-pilot-key]'));
+function updatePausePilotHint(){
+ const hint=el('pausePilotHint');
+ hint.hidden=Boolean(online)||contextLost;
+ hint.textContent=hint.hidden?'':coarsePilotPointer.matches?'點「繼續對戰」回到原場。':'按 '+pilotGuideKeys(bindings).pause+'，或選「繼續對戰」。';
+}
+function updatePilotGuide(){
+ const labels=pilotGuideKeys(bindings);
+ for(const hint of pilotKeyHints){
+  const next=labels[hint.dataset.pilotKey];
+  if(hint.textContent!==next)hint.textContent=next;
+ }
+ updatePausePilotHint();
+ if(match)updateCameraBindingBadge();
+}
+coarsePilotPointer.addEventListener('change',updatePilotGuide);
 function persistBindings(){
  const snapshot={...bindings};
  const playerId=window.xtankAccount?.getSignedInPlayerId?.()??null;
@@ -557,8 +576,7 @@ function renderBindings(){
   row.append(name,button);editor.append(row);
   if(focusedAction===action)button.focus({preventScroll:true});
  }
- const hint=el('controlHint');
- if(hint)hint.textContent=`${displayCode(bindings.forward)}/${displayCode(bindings.left)}/${displayCode(bindings.backward)}/${displayCode(bindings.right)} 移動 · ${displayCode(bindings.fire)}/左鍵射擊 · ${displayCode(bindings.useItem)}/右鍵使用所選道具 · 武器／道具快捷鍵見欄位 · ${displayCode(bindings.ability)} 技能 · ${displayCode(bindings.camera)} 視角 · ${displayCode(bindings.zoomIn)}/${displayCode(bindings.zoomOut)} 縮放 · ${displayCode(bindings.menu)} 選單`;
+ updatePilotGuide();
 }
 const keyResetDialog=el('keyResetDialog'),keyResetButton=el('resetControlBindings');
 let keyResetRequest=null;
@@ -669,7 +687,8 @@ function setBattlePaused(value){
  const menu=el('pauseBadge'),focusInMenu=menu.contains(document.activeElement);
  paused=Boolean(value);clearBattleInput();battleAudio.stopDrive();menu.hidden=!paused;
  if(paused&&document.pointerLockElement)document.exitPointerLock();
- el('pauseTitle').textContent=online?'選單 · 連線對局持續進行':`暫停中 · 按 ${displayCode(bindings.pause)} 繼續`;
+ el('pauseTitle').textContent=online?'選單 · 連線對局持續進行':'暫停中';
+ updatePausePilotHint();
  if(paused&&!focusInMenu)el('resumeButton').focus({preventScroll:true});
  if(!paused&&focusInMenu)renderer.domElement.focus({preventScroll:true});
 }
@@ -687,10 +706,15 @@ function refreshFirstPersonModel(kind){
  firstPersonModel.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  camera.add(firstPersonModel);firstPersonKind=kind;
 }
+function updateCameraBindingBadge(){
+ const label=CAMERA_VIEWS[cameraMode].name,badge=el('cameraModeBadge');
+ const next='視角 '+(CAMERA_MODES.indexOf(cameraMode)+1)+'/'+CAMERA_MODES.length+' · '+label+
+  (coarsePilotPointer.matches?'':' · '+displayCode(bindings.camera)+' 切換視角');
+ if(badge.textContent!==next)badge.textContent=next;
+}
 function showCameraMode(){
  const label=CAMERA_VIEWS[cameraMode].name;
- el('cameraModeBadge').textContent='視角 '+(CAMERA_MODES.indexOf(cameraMode)+1)+'/'+CAMERA_MODES.length+' · '+label+
-  (matchMedia('(pointer: coarse)').matches?'':' · '+displayCode(bindings.camera)+' 切換視角');
+ updateCameraBindingBadge();
  el('touchCameraButton')?.setAttribute('aria-label','切換視角，目前為'+label+(cameraMode===4?'，視距固定':'；可在戰場雙指縮放'));
  const zoomHint=el('touchCameraZoomHint');if(zoomHint)zoomHint.textContent=cameraMode===4?'固定視距':'雙指縮放';
  if(firstPersonModel)firstPersonModel.visible=cameraMode===4;
@@ -2206,7 +2230,7 @@ window.addEventListener('keydown',e=>{
     if(e.repeat)e.preventDefault();
     return;
   }
-  const pauseKey=e.code===bindings.pause||e.code===bindings.menu||e.code==='Escape';
+  const pauseKey=pauseControlKeys(bindings).includes(e.code);
   // Paused buttons retain native keyboard activation and focus movement even
   // if one of these keys is mapped to an action during combat.
   if(paused&&e.target instanceof HTMLElement&&e.target.closest('#pauseBadge')&&
@@ -2334,6 +2358,7 @@ function onWindowUnfocused(){
  if(match&&!online&&!paused&&!resultShown){
   paused=true;el('pauseBadge').hidden=false;
   el('pauseTitle').textContent='視窗已失焦 · 單機練習暫停中';
+  updatePausePilotHint();
  }
  accum=0;networkAccumulator=0;last=performance.now();
 }
