@@ -8,7 +8,7 @@ import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
 import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
-import {quickPracticeRules} from './quick-practice.js';
+import {quickPracticeRules,quickRematchPlan} from './quick-practice.js';
 import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
 import {TouchLookTracker} from './touch-look.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
@@ -1321,6 +1321,25 @@ function hideBattleResult(){
   if(dialog.open)dialog.close();
   dialog.hidden=true;
 }
+function guestQuickRematch(choice){
+ const account=window.xtankAccount;
+ return !online&&!spectating&&resultShown&&account?.isQaGuest?.()&&!account.getActiveVehicle?.()?
+  quickRematchPlan(lastQuickPractice,choice):null;
+}
+function showQuickRematchChoice(){
+ const section=el('quickRematchPlan'),select=el('quickRematchTank'),plan=guestQuickRematch();
+ section.hidden=!plan;
+ if(!plan){select.replaceChildren();return;}
+ select.replaceChildren(...Array.from(el('tankSelect').options,option=>option.cloneNode(true)));
+ select.value=plan.current.kind;
+ updateQuickRematchStats(plan);
+}
+function updateQuickRematchStats(plan){
+ for(const [id,prefix,stats] of [['quickRematchBaseStats','本場',plan.current],['quickRematchTankStats','再戰',plan.next]]){
+  const row=el(id),values=[prefix+' '+stats.kind+'-TANK',stats.hp,stats.shield,stats.speed];
+  for(let i=0;i<values.length;i++)row.cells[i].textContent=values[i];
+ }
+}
 function showResult(){
   if(!match||resultShown)return;
   el('pauseBadge').hidden=true;
@@ -1339,7 +1358,7 @@ function showResult(){
     !online?'單機練習不發放正式獎勵':
     !officialRound?'LAN 練習不發放正式獎勵':'等待官方資料庫結算與入帳…';
   if(own&&!spectating)el('resultRewards').textContent+=' · 本場坦克經驗 +'+(own.earnedXp||0);
-  updateRematchAvailability();
+  showQuickRematchChoice();updateRematchAvailability();
   const dialog=el('resultMenu'),leave=el('pauseLeaveDialog');
   if(leave.open)leave.close();
   if(keyResetDialog.open)keyResetDialog.close();
@@ -1351,7 +1370,9 @@ function updateRematchAvailability(){
   const pending=!!online&&officialRound&&!roundSettlementSaved&&!spectating;
   const button=el('againButton');
   button.disabled=pending;
-  button.textContent=spectating?'結束觀戰':pending?'官方獎勵入帳中…':online?'返回連線房間':'沿用設定再戰';
+  const choice=guestQuickRematch(el('quickRematchTank').value);
+  button.textContent=spectating?'結束觀戰':pending?'官方獎勵入帳中…':online?'返回連線房間':
+   choice?.changed?'改用 '+choice.next.kind+'-TANK 再戰':'沿用設定再戰';
   if(resultShown&&pending&&!el('resultStats').textContent.includes('獎勵結算中'))
     el('resultStats').textContent+='  /  獎勵結算中，請保留此畫面';
 }
@@ -1709,8 +1730,19 @@ el('lobbyQuickStart')?.addEventListener('click',event=>{
  void applyBattleDisplayMode();
  start({quickPractice:true});
 });
+el('quickRematchTank').addEventListener('change',event=>{
+ const plan=guestQuickRematch(event.currentTarget.value);
+ if(plan){updateQuickRematchStats(plan);updateRematchAvailability();}
+});
 el('againButton').addEventListener('click',()=>{
- if(!online)return start({repeatQuick:lastQuickPractice});
+ if(!online){
+  const plan=guestQuickRematch(el('quickRematchTank').value);
+  if(plan?.changed){
+   const tank=el('tankSelect');tank.value=plan.next.kind;
+   tank.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  return start({repeatQuick:plan?.config??lastQuickPractice});
+ }
  if(spectating)return goHome();
  // The authoritative room must accept the transition before UI leaves results.
  // Official rewards may still be settling; keeping the result visible prevents

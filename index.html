@@ -380,7 +380,20 @@
             <tbody></tbody>
           </table>
         </section>
-        <p id="resultRewards" role="status" aria-live="polite"></p><button id="againButton" class="primary" type="button">沿用設定再戰</button>
+        <p id="resultRewards" role="status" aria-live="polite"></p>
+        <section id="quickRematchPlan" aria-labelledby="quickRematchHeading" hidden>
+          <h2 id="quickRematchHeading">下一場練習</h2>
+          <label for="quickRematchTank">再戰用車</label><select id="quickRematchTank" aria-describedby="quickRematchHelp"></select>
+          <p id="quickRematchHelp">地圖、隊伍與勝利條件不變；開始再戰才換車。</p>
+          <table aria-label="本場與再戰車型比較">
+            <thead><tr><th scope="col">車型</th><th scope="col">生命</th><th scope="col">護盾</th><th scope="col">速度</th></tr></thead>
+            <tbody aria-live="polite">
+              <tr id="quickRematchBaseStats"><th scope="row"></th><td></td><td></td><td></td></tr>
+              <tr id="quickRematchTankStats"><th scope="row"></th><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+        </section>
+        <button id="againButton" class="primary" type="button">沿用設定再戰</button>
         <button id="returnButton" class="secondary" type="button">返回對戰大廳</button>
 
       </div>

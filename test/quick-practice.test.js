@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {quickPracticeRules} from '../src/quick-practice.js';
+import {quickPracticeRules,quickRematchPlan} from '../src/quick-practice.js';
 import {Game} from '../src/simulation.js';
 
 test('default quick practice keeps eight vehicles, ten minutes and the same match rules',()=>{
@@ -17,4 +17,19 @@ test('all seven bot counts work as player plus AI; short practice and flag timin
   assert.equal(flags.time,null,'flag practice still has no timer');
   assert.equal(flags.target,5);
  }
+});
+
+test('changing a rematch tank preserves all quick practice rules and uses the actual vehicle stats',()=>{
+ const draft=Object.freeze({...quickPracticeRules('1','1'),mode:'TDM',mapId:'chess',selectedTank:'D'});
+ const {current,next,config,changed}=quickRematchPlan(draft,'X');
+ assert.deepEqual(current,{kind:'D',hp:140,shield:85,speed:7.5});
+ assert.deepEqual(next,{kind:'X',hp:100,shield:65,speed:10});
+ assert.deepEqual(config,{...draft,selectedTank:'X'});assert.equal(draft.selectedTank,'D');assert.equal(changed,true);
+ for(const choice of [null,'__proto__','no-tank','D']){
+  const same=quickRematchPlan(draft,choice);
+  assert.equal(same.changed,false);assert.deepEqual(same.config,draft);
+ }
+ assert.equal(quickRematchPlan(null,'X'),null);
+ const g=new Game({...config,size:config.capacity});
+ assert.equal(g.tanks[0].kind,'X');assert.equal(g.tanks.length,2);assert.equal(g.time,60);assert.equal(g.mapId,'chess');
 });
