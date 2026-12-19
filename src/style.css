@@ -284,7 +284,11 @@
 }
 
 /* The same options can be opened without abandoning the active match. */
-#pauseBadge{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+/* Long settings scroll without taking the primary pause and exit actions away. */
+#pauseBadge{display:flex;flex-direction:column;max-height:calc(100dvh - 24px);overflow:hidden}
+#pauseBadge .pause-resume-bar,#pauseBadge .pause-exit-bar{flex:none}
+#pauseScrollContent{min-height:0;flex:0 1 auto;overflow:auto;overscroll-behavior:contain}
+@media(max-height:450px){#pauseBadge{padding-block:10px}}
 :is(#pauseLeaveDialog,#keyResetDialog){width:min(400px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:20px 22px;overflow:auto;color:#f4f6fa;background:#152134;border:1px solid #8096ad;border-radius:12px}
 :is(#pauseLeaveDialog,#keyResetDialog)::backdrop{background:#030a14b3}
 :is(#pauseLeaveDialog,#keyResetDialog) h2{margin:0 0 8px;font-size:clamp(19px,4.5vw,24px)}

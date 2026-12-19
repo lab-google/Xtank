@@ -5,6 +5,28 @@ const {chromium}=require('playwright');
 const port=process.env.XTANK_QA_PORT||'4180';
 const url='http://127.0.0.1:'+port+'/Xtank/?qa_guest=1';
 
+async function assertPauseActionsReachable(page){
+ await page.locator('#pauseSettings > summary').click();
+ await page.locator('#pauseSettingsContent .control-settings > summary').click();
+ await page.locator('#pauseSettingsContent #resetControlBindings').scrollIntoViewIfNeeded();
+ const measured=await page.evaluate(()=>{
+  const reachable=id=>{
+   const node=document.getElementById(id),rect=node.getBoundingClientRect();
+   const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+   const hit=document.elementFromPoint(x,y);
+   return Boolean(hit&&node.contains(hit));
+  };
+  return {
+   scrollTop:document.getElementById('pauseScrollContent')?.scrollTop??0,
+   settings:reachable('resetControlBindings'),paused:reachable('pauseTitle'),
+   resume:reachable('resumeButton'),exit:reachable('pauseHomeButton'),
+  };
+ });
+ assert.ok(measured.scrollTop>0,JSON.stringify(measured));
+ assert.ok(measured.settings&&measured.paused&&measured.resume&&measured.exit,JSON.stringify(measured));
+ console.log('PAUSE-SCROLL',JSON.stringify(measured));
+}
+
 async function run(){
  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort','--base','/Xtank/'],{stdio:'ignore'});
  let browser;
@@ -45,11 +67,13 @@ async function run(){
   await role.waitFor({state:'visible'});
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(()=>document.activeElement?.id),'fullscreenPause');
+  await assertPauseActionsReachable(page);
   await page.keyboard.press('Escape');
   await role.waitFor({state:'hidden'});
-  await page.keyboard.press('Space');
+  const itemKey=await page.evaluate(()=>window.xtankDiagnostics().controls.bindings.useItem);
+  await page.keyboard.press(itemKey);
   await page.waitForFunction(()=>window.xtankDiagnostics().events.some(e=>e.type==='radar'&&e.id==='player'),null,{timeout:10000});
-  console.log('PASS focus, Space resume, Tab navigation, Escape, and unchanged in-match Space item input');
+  console.log('PASS focus, Space resume, Tab navigation, Escape, and unchanged in-match item input:',itemKey);
   await page.close();
 
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -64,6 +88,7 @@ async function run(){
   const tick=await touch.evaluate(()=>window.xtankDiagnostics().match.tick);
   await touch.waitForTimeout(300);
   assert.equal(await touch.evaluate(()=>window.xtankDiagnostics().match.tick),tick,'solo match remains paused');
+  await assertPauseActionsReachable(touch);
   await menu.getByRole('button',{name:'繼續對戰'}).tap();
   await touch.waitForFunction(t=>!window.xtankDiagnostics().paused&&window.xtankDiagnostics().match.tick>t,tick);
   console.log('PASS touch Pause, real click Resume, and solo simulation freeze/resume');
