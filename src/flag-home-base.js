@@ -10,15 +10,26 @@ export function flagHomeGuidance(match,player){
   return {carrying:player.alive&&match.flag.holder===player.id,
     name:player.team===0?'紅隊':'藍隊'};
 }
-export function drawFlagHomeMarker(ctx,x,z,carrying){
+export function drawFlagHomeMarker(ctx,x,z,highlighted){
   // A house, not a second flag or a unit marker. A dark border keeps it
   // readable even where the capture zone overlaps light scenery.
   ctx.beginPath();
   ctx.moveTo(x,z-6);ctx.lineTo(x+6,z-1);ctx.lineTo(x+4,z-1);
   ctx.lineTo(x+4,z+5);ctx.lineTo(x-4,z+5);ctx.lineTo(x-4,z-1);ctx.lineTo(x-6,z-1);
   ctx.closePath();
-  ctx.fillStyle=carrying?'#ffda57':'#f2f6fc';ctx.fill();
+  ctx.fillStyle=highlighted?'#ffda57':'#f2f6fc';ctx.fill();
   ctx.strokeStyle='#092239';ctx.lineWidth=1.5;ctx.stroke();
+}
+
+// The base center can coincide with a numbered spawn. Keep the house
+// inside the map, with a short stem toward the scoring center, not on top
+// of the tank/diamond. Share the battle HUD house silhouette and colors.
+export function drawFlagPreviewBase(ctx,x,z,towardCenter,own){
+ const near=x+towardCenter*10,far=x+towardCenter*14;
+ ctx.beginPath();ctx.moveTo(near,z);ctx.lineTo(far,z);
+ ctx.strokeStyle='#092239';ctx.lineWidth=3;ctx.stroke();
+ ctx.strokeStyle=own?'#ffda57':'#f2f6fc';ctx.lineWidth=1.25;ctx.stroke();
+ drawFlagHomeMarker(ctx,x+towardCenter*18,z,own);
 }
 
 // Show the objective separately from temporary hit/stun/ability messages.

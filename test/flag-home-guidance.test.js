@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {WIDTH,DEPTH,Game} from '../src/simulation.js';
-import {flagHomeBase,flagHomeGuidance,drawFlagHomeMarker} from '../src/flag-home-base.js';
+import {flagHomeBase,flagHomeGuidance,drawFlagHomeMarker,drawFlagPreviewBase} from '../src/flag-home-base.js';
 
 test('both bases remain at the original capture centers and radius',()=>{
   assert.deepEqual(flagHomeBase(0,WIDTH,DEPTH),{x:25,z:121.875,radius:9});
@@ -48,4 +48,18 @@ test('the carried state changes the map house color, not its location or shape',
   assert.deepEqual(base.points[0],[30,34]);
   assert.notEqual(base.fill,carrying.fill);
   assert.equal(base.outline,carrying.outline);
+});
+
+test('preview houses point to measured score centers without covering their spawn markers',()=>{
+  for(const [team,direction,own] of [[0,1,true],[1,-1,false]]){
+    const home=flagHomeBase(team,WIDTH,DEPTH),x=home.x*160/300,z=home.z*160/300;
+    let path=[];const paints=[];
+    const ctx={beginPath(){path=[]},moveTo(...p){path.push(p)},lineTo(...p){path.push(p)},closePath(){},
+      fill(){paints.push({path:[...path],color:this.fillStyle})},stroke(){}};
+    drawFlagPreviewBase(ctx,x,z,direction,own);
+    assert.equal(paints.length,1);
+    assert.equal(paints[0].color,own?'#ffda57':'#f2f6fc');
+    assert.deepEqual(paints[0].path[0],[x+direction*18,z-6]);
+    assert.ok(paints[0].path.every(([px])=>Math.abs(px-x)>=12),'house clears the 9px spawn diamond');
+  }
 });

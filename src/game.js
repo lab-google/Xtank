@@ -32,7 +32,7 @@ import {radarContact,drawRadarSymbol,drawRadarLegend,radarLegendLabel} from './r
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
-import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker} from './flag-home-base.js';
+import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch} from './controls.js';
 import * as THREE from 'three';
@@ -104,6 +104,8 @@ function drawMapPreview(){
  }
  const mode=local?.mode??el('modeSelect').value;
  const isFlag=mode==='FLAG_HOLD';
+ const showBases=isFlag&&(Boolean(local)||!el('serverAddress').value.trim());
+ let previewOwnTeam=null;
  const spawnLegend=el('mapPreviewSpawnLegend'),ownLegend=el('mapPreviewOwnLegend');
  if(ownLegend)ownLegend.hidden=true;
  const quick=el('quickPracticeBots')?readQuickPractice():null;
@@ -129,6 +131,7 @@ function drawMapPreview(){
    });
    const own=local?seats.find(seat=>seat.id==='player'):null;
    if(own&&ownLegend){
+    previewOwnTeam=own.team;
     const sx=own.x*scale,sz=own.z*scale;
     ctx.beginPath();ctx.moveTo(sx,sz-9);ctx.lineTo(sx+9,sz);ctx.lineTo(sx,sz+9);ctx.lineTo(sx-9,sz);ctx.closePath();
     ctx.strokeStyle='#121923';ctx.lineWidth=3.5;ctx.stroke();
@@ -149,9 +152,19 @@ function drawMapPreview(){
    ctx.beginPath();ctx.arc(x*scale,z*scale,4,0,Math.PI*2);ctx.fill();
   }
  }
- canvas.setAttribute('aria-describedby',[spawnLegend.id,...(ownLegend&&!ownLegend.hidden?[ownLegend.id]:[]),...(isFlag?[flagLegend.id]:[])].join(' '));
+ const baseLegend=el('mapPreviewBaseLegend');
+ baseLegend.hidden=!showBases;
+ if(showBases){
+  for(const team of [0,1]){
+   const home=flagHomeBase(team,WIDTH,DEPTH);
+   drawFlagPreviewBase(ctx,home.x*scale,home.z*scale,team===0?1:-1,team===previewOwnTeam);
+  }
+  baseLegend.textContent=previewOwnTeam===null?'房子：紅隊基地在西側，藍隊基地在東側。帶旗回我方基地得分。':
+   '我方基地：'+(previewOwnTeam===0?'西側紅隊':'東側藍隊')+'（金色房子）。帶旗回我方基地得分。';
+ }
+ canvas.setAttribute('aria-describedby',[spawnLegend.id,...(ownLegend&&!ownLegend.hidden?[ownLegend.id]:[]),...(isFlag?[flagLegend.id]:[]),...(showBases?[baseLegend.id]:[])].join(' '));
  flagLegend.hidden=!isFlag;
- canvas.setAttribute('aria-label',isFlag?'地圖障礙、開局出生位置與旗幟可能出現的位置預覽':'地圖障礙與開局出生位置預覽');
+ canvas.setAttribute('aria-label',isFlag?'地圖障礙、開局出生位置、旗幟可能出現的位置'+(showBases?'與兩隊基地':'')+'預覽':'地圖障礙與開局出生位置預覽');
  ctx.restore();
 }
 for(const id of ['mapSelect','modeSelect','roomCapacity','roomTeamCount','quickPracticeBots'])el(id)?.addEventListener('change',drawMapPreview);
