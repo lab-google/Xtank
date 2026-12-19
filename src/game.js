@@ -31,7 +31,7 @@ import {chessBoardTiles,fitMapField} from './map-geometry.js';
 import {radarContact,drawRadarSymbol,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
-import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
+import {localMatchRecap,localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
 import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds} from './controls.js';
@@ -1318,6 +1318,12 @@ function renderResultTeams(rows,mode,details){
     tr.append(rank,label,points);return tr;
   }));
 }
+function renderMatchRecap(recap){
+  el('resultMatchRecap').hidden=!recap;
+  el('resultMatchIdentity').textContent=recap?.identity??'';
+  el('resultMatchElapsed').textContent=recap?.elapsed??'';
+  el('resultMatchGoal').textContent=recap?.goal??'';
+}
 function hideBattleResult(){
   const dialog=el('resultMenu');
   if(dialog.open)dialog.close();
@@ -1350,6 +1356,7 @@ function showResult(){
   const own=match.tanks.find(t=>t.id==='player');
   const teamRows=teamScoreRows(match.mode,match.scores,spectating?null:own?.team,true);
   const localResult=!online?localTeamResult(match,teamRows):null;
+  renderMatchRecap(!online&&!spectating?localMatchRecap(match,MAPS[match.mapId]?.name):null);
   el('resultTitle').textContent=spectating?'觀戰結束':localResult?.title??info.title;
   el('resultStats').textContent=(spectating?'觀戰紀錄':('擊破 '+info.kills+' / 被擊破 '+info.deaths+
     ' / 助攻 '+(own?.assists||0)+' / 傷害 '+Math.round(own?.damage||0)+

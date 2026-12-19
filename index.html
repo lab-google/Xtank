@@ -371,6 +371,13 @@
     <script>if(["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&new URLSearchParams(location.search).get("qa_guest")==="1"){document.querySelector("#startMenu .panel").replaceChildren(document.getElementById("xtankQaLobby").content.cloneNode(true));}document.getElementById("xtankQaLobby").remove();</script>
     <dialog id="resultMenu" class="overlay" aria-labelledby="resultTitle" hidden>
       <div class="panel"><p class="eyebrow">MATCH COMPLETE</p><h1 id="resultTitle" tabindex="-1" autofocus>對戰結束</h1>
+        <section id="resultMatchRecap" aria-label="本場對戰" hidden>
+          <p id="resultMatchIdentity"></p>
+          <dl>
+            <div><dt>本場用時</dt><dd id="resultMatchElapsed"></dd></div>
+            <div><dt>勝利條件</dt><dd id="resultMatchGoal"></dd></div>
+          </dl>
+        </section>
         <div id="resultStats"></div>
         <section id="resultTeamScores" aria-labelledby="resultTeamHeading" hidden>
           <h2 id="resultTeamHeading">隊伍比分名次</h2>

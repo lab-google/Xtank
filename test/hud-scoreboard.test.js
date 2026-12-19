@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/simulation.js';
-import {localTeamResult,matchScoreboard,teamScoreRows} from '../src/hud-scoreboard.js';
+import {localMatchRecap,localTeamResult,matchScoreboard,teamScoreRows} from '../src/hud-scoreboard.js';
 
 test('the eight-team HUD stays in team order; the real team 8 is marked, not the first row',()=>{
   const match={mode:'TDM',scores:[0,8,0,3,4,5,0,7],target:30,time:44.1};
@@ -68,4 +68,22 @@ test('the unique flag winner is named, uses the flag limit rather than a timer, 
   assert.deepEqual(localTeamResult(match,loss),{title:'藍隊獲勝',details:'達到勝利目標 3 分 · 我方第 2 名'});
   assert.deepEqual(localTeamResult(match,teamScoreRows(match.mode,match.scores,1,true)),{title:'我方獲勝！',details:'達到勝利目標 3 分 · 我方第 1 名'});
   assert.ok(teamScoreRows(match.mode,match.scores,null,true).every(row=>!row.own));
+});
+
+test('local result context shows the played map and rules, and elapsed simulation time rather than the expired countdown',()=>{
+  const chess=new Game({mode:'TDM',mapId:'chess',size:2,minutes:1,killTarget:13});
+  chess.tick=59.9999999999987;chess.time=0;
+  assert.deepEqual(localMatchRecap(chess,'棋盤戰場'),
+    {identity:'團隊死鬥 · 棋盤戰場',elapsed:'01:00',goal:'先達 13 擊破分'});
+  const flags=new Game({mode:'FLAG_HOLD',mapId:'desk',size:2,flagTarget:2});
+  flags.tick=77.4;
+  assert.equal(flags.time,null);
+  assert.deepEqual(localMatchRecap(flags,'巨型書桌'),
+    {identity:'奪旗 · 巨型書桌',elapsed:'01:17',goal:'先達 2 旗分'});
+  assert.deepEqual(localMatchRecap({mode:'FFA',tick:20.5,target:null},'巨型書桌'),
+    {identity:'個人死鬥 · 巨型書桌',elapsed:'00:20',goal:'時間到依擊破、死亡與傷害排名'});
+  assert.equal(localMatchRecap({...chess,target:null},'棋盤戰場'),null);
+  assert.equal(localMatchRecap({...chess,tick:NaN},'棋盤戰場'),null);
+  assert.equal(localMatchRecap({...chess,mode:'__proto__'},'棋盤戰場'),null);
+  assert.equal(localMatchRecap(chess,undefined),null);
 });

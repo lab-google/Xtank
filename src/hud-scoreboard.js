@@ -30,6 +30,22 @@ export function localTeamResult(match,rows){
   return {title,details:[reason,placement].filter(Boolean).join(' · ')};
 }
 
+const localResultModes=Object.freeze({TDM:'團隊死鬥',FLAG_HOLD:'奪旗',FFA:'個人死鬥'});
+
+// This summary is for the finished local simulation, never the lobby draft
+// or the countdown's remaining time. A paused interval does not add to tick.
+export function localMatchRecap(match,mapName){
+ const {mode,target,tick}=match??{};
+ if(!Object.hasOwn(localResultModes,mode)||typeof mapName!=='string'||!mapName.trim()||
+   !Number.isFinite(tick)||tick<0)return null;
+ if(mode!=='FFA'&&(!Number.isInteger(target)||target<1))return null;
+ const seconds=Math.floor(tick+1e-6);
+ const elapsed=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+ const goal=mode==='FFA'?'時間到依擊破、死亡與傷害排名':
+   '先達 '+target+(mode==='FLAG_HOLD'?' 旗分':' 擊破分');
+ return {identity:localResultModes[mode]+' · '+mapName,elapsed,goal};
+}
+
 export function matchScoreboard(match,player,showOwnTeam=true){
   const flagGoal=match.mode==='FLAG_HOLD'&&Number.isInteger(match.target)&&match.target>0?match.target:null;
   const entries=match.mode==='FFA'
