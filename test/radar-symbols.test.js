@@ -48,17 +48,18 @@ test('legend and missing hull heading retain upright self; other radar symbols n
 test('battle radar paint and accessible labels show only symbols relevant to the mode',()=>{
   const fixture=[
     ['TDM',['自己','隊友','敵方'],15],
-    ['FLAG_HOLD',['自己','隊友','敵方','旗幟'],11],
+    ['FLAG_HOLD',['自己','隊友','敵方','旗幟'],15],
     ['FFA',['自己','敵方'],15],
   ];
   for(const [mode,expected,fontPx] of fixture){
     const drawn=[];
     const ctx=Object.fromEntries(['fillRect','beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,()=>{}]));
-    ctx.fillText=(label,x)=>drawn.push([label,x]);
+    ctx.fillText=(label,x,_y,maxWidth)=>drawn.push([label,x,maxWidth]);
     drawRadarLegend(ctx,192,128,mode);
     assert.deepEqual(drawn.map(([label])=>label),expected);
     assert.equal(ctx.font,fontPx+'px system-ui,sans-serif');
-    assert.ok(drawn.every(([,x])=>x+2*fontPx<=192));
+    const slotWidth=192/expected.length;
+    assert.ok(drawn.every(([,x,maxWidth],i)=>maxWidth>=2*fontPx&&x+maxWidth<=(i+1)*slotWidth));
     const label=radarLegendLabel(mode);
     assert.match(label,/尖端表示車身朝向/);
     for(const text of ['自己','隊友','敵方','旗幟'])assert.equal(label.includes(text),expected.includes(text));

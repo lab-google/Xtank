@@ -48,12 +48,14 @@ export function drawRadarSymbol(ctx,kind,x,y,color,yaw=0){
 export function drawRadarLegend(ctx,w,y,mode){
   const symbols=radarLegendSymbols(mode);
   ctx.fillStyle='#0b1c2b';ctx.fillRect(0,y,w,16);
-  ctx.font=(symbols.length<4?15:11)+'px system-ui,sans-serif';
+  ctx.font='15px system-ui,sans-serif';
   ctx.textBaseline='middle';
   const step=w/symbols.length;
   symbols.forEach(([kind,label],i)=>{
     const x=i*step+9;
     drawRadarSymbol(ctx,kind,x,y+8,'#e3effb');
-    ctx.fillStyle='#e3effb';ctx.fillText(label,x+7,y+8);
+    // Four two-glyph labels already fit at 15px in a 192px canvas;
+    // constrain each to its own cell instead of shrinking every flag label.
+    ctx.fillStyle='#e3effb';ctx.fillText(label,x+7,y+8,step-18);
   });
 }

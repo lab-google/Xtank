@@ -552,10 +552,22 @@
 #touchAbilityName,#touchAbilityState{display:block;line-height:1.1}
 #touchAbilityState{margin-top:2px;font-size:9px}
 @media (pointer:coarse) and (orientation:portrait) and (max-width:700px){
- #hud{--portrait-status-width:min(150px,calc(50vw - 14px))}
+ #hud{
+  --portrait-status-width:min(150px,calc(50vw - 14px));
+  --portrait-radar-width:min(154px,42vw);
+  --portrait-radar-height:calc(var(--portrait-radar-width) * .75);
+  --portrait-radar-top:8px;
+ }
  #hud .stats{width:var(--portrait-status-width)}
+ /* Match the 192×144 canvas footprint. With the shared object-fit:contain,
+    this uses the portrait panel width without squeezing the map. */
+ #hud #minimap{
+  top:var(--portrait-radar-top);right:7px;
+  width:var(--portrait-radar-width);height:var(--portrait-radar-height);
+ }
  #hud #scoreText{
-  top:90px;right:7px;left:auto;transform:none;width:max-content;
+  top:calc(var(--portrait-radar-top) + var(--portrait-radar-height) + 11px);
+  right:7px;left:auto;transform:none;width:max-content;
   max-width:calc(100% - var(--portrait-status-width) - 21px)
  }
 }
