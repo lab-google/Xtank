@@ -38,3 +38,15 @@ export function createToggleLatch(){
   clear(){odd=false;}
  };
 }
+
+// Pointer ownership is independent of the keyboard and of sibling fingers.
+// A late lostpointercapture from another control cannot cancel this action.
+export function createPointerHolds(){
+ const byPointer=new Map();
+ return {
+  press(action,id){byPointer.set(id,action);},
+  release(action,id){if(byPointer.get(id)===action)byPointer.delete(id);},
+  has(action){for(const held of byPointer.values())if(held===action)return true;return false;},
+  clear(){byPointer.clear();}
+ };
+}

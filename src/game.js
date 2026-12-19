@@ -34,7 +34,7 @@ import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
 import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
-import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch} from './controls.js';
+import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds} from './controls.js';
 import * as THREE from 'three';
 import './style.css';
 import {equipmentIcon} from './equipment-icon.js';
@@ -617,12 +617,15 @@ const abilityInput=createToggleLatch();
 let mouseFireHeld=false,fireQueued=false, itemQueue=0, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
 const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includes(code)&&['Space','ControlLeft'].includes(bindings.fire)&&!Object.entries(bindings).some(([a,k])=>a!=='fire'&&k===code));
 const touchFirePointers=new Set();
+const touchMovePointers=createPointerHolds();
+const movementActions=new Set(['forward','backward','left','right']);
+const movementHeld=action=>keyboard.has(bindings[action])||touchMovePointers.has(action);
 // Each device owns its own held state. An up/cancel from another device
 // must not stop a trigger that is still physically held.
 const hasHeldTrigger=()=>mouseFireHeld||touchFirePointers.size>0||[...keyboard].some(fireKey);
 function clearFireInput(){
- keyboard.clear();mouseFireHeld=false;touchFirePointers.clear();fireQueued=false;
- el('touchControls')?.querySelector('[data-touch=fire]')?.classList.remove('pressed');
+ keyboard.clear();mouseFireHeld=false;touchFirePointers.clear();touchMovePointers.clear();fireQueued=false;
+ el('touchControls')?.querySelectorAll('button.pressed').forEach(button=>button.classList.remove('pressed'));
 }
 const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
 const combatInputReady=()=>!paused&&!resultShown&&!contextLost&&pilotCanAct(match,spectating);
@@ -659,7 +662,6 @@ function closeTouchWeaponPicker(restoreFocus=false){
 function clearBattleInput(){
  closeTouchWeaponPicker();
  clearFireInput();itemQueue=0;abilityInput.clear();touchLook.reset();
- document.querySelectorAll('[data-touch].pressed').forEach(button=>button.classList.remove('pressed'));
 }
 function setBattlePaused(value){
  if(!match||resultShown)return;
@@ -1277,8 +1279,8 @@ function aimYaw(){
 }
 function tick(dt){
   const active=combatInputReady();
-  const dx=active?Number(keyboard.has(bindings.right))-Number(keyboard.has(bindings.left)):0;
-  const dz=active?Number(keyboard.has(bindings.backward))-Number(keyboard.has(bindings.forward)):0;
+  const dx=active?Number(movementHeld('right'))-Number(movementHeld('left')):0;
+  const dz=active?Number(movementHeld('backward'))-Number(movementHeld('forward')):0;
   const moveX=Math.cos(fpsYaw)*dx+Math.sin(fpsYaw)*dz;
   const moveZ=-Math.sin(fpsYaw)*dx+Math.cos(fpsYaw)*dz;
   if(online){
@@ -2240,14 +2242,16 @@ for(const button of document.querySelectorAll('[data-touch]')){
    if(!touchFirePointers.size)button.classList.remove('pressed');
    return;
   }
-  button.classList.remove('pressed');
-  if(['forward','backward','left','right'].includes(action))keyboard.delete(bindings[action]);
+  if(movementActions.has(action)){
+   touchMovePointers.release(action,event.pointerId);
+   button.classList.toggle('pressed',touchMovePointers.has(action));
+  }
  };
  button.addEventListener('pointerdown',event=>{
   if(!combatInputReady())return;
   event.preventDefault();button.setPointerCapture?.(event.pointerId);
   button.classList.add('pressed');
-  if(['forward','backward','left','right'].includes(action))keyboard.add(bindings[action]);
+  if(movementActions.has(action))touchMovePointers.press(action,event.pointerId);
   if(action==='fire'){touchFirePointers.add(event.pointerId);fireQueued=true;}
  });
  button.addEventListener('pointerup',release);

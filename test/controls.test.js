@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_BINDINGS,assignBinding,normalizeBindings,loadBindings,saveBindings,isAllowedCode} from '../src/controls.js';
+import {DEFAULT_BINDINGS,assignBinding,normalizeBindings,loadBindings,saveBindings,isAllowedCode,createPointerHolds} from '../src/controls.js';
 test('unique defaults for movement, skills, weapons, consumables',()=>{
  assert.equal(Object.keys(DEFAULT_BINDINGS).length,26);
  assert.equal(new Set(Object.values(DEFAULT_BINDINGS)).size,26);
@@ -28,3 +28,16 @@ test('custom bindings persist, malformed storage falls back to defaults',()=>{
 test('full custom mapping round trips including remapped menu and old reserved Escape',()=>{const next=assignBinding(DEFAULT_BINDINGS,'menu','KeyQ');assert.equal(next.menu,'KeyQ');assert.deepEqual(normalizeBindings(next),next);assert.equal(assignBinding(next,'menu','Escape').menu,'Escape');});
 
 test('wheel defaults, reverse wheel, keyboard and per-account storage',()=>{assert.equal(DEFAULT_BINDINGS.zoomIn,'WheelUp');assert.equal(DEFAULT_BINDINGS.zoomOut,'WheelDown');const reverse=assignBinding(DEFAULT_BINDINGS,'zoomIn','WheelDown');assert.equal(reverse.zoomOut,'WheelUp');const custom=assignBinding(reverse,'zoomIn','KeyZ');assert.equal(custom.zoomIn,'KeyZ');assert.deepEqual(normalizeBindings(custom),custom);assert.throws(()=>assignBinding(DEFAULT_BINDINGS,'fire','WheelUp'));const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};saveBindings(storage,custom,'a');saveBindings(storage,reverse,'b');assert.deepEqual(loadBindings(storage,'a'),custom);assert.deepEqual(loadBindings(storage,'b'),reverse);assert.deepEqual(loadBindings(storage),DEFAULT_BINDINGS);});
+
+test('movement pointer ownership survives releasing a sibling finger and an unrelated control',()=>{
+ const t=createPointerHolds();t.press('forward',1);t.press('forward',2);t.press('left',3);
+ t.release('forward',1);assert.equal(t.has('forward'),true);
+ t.release('left',2);assert.equal(t.has('forward'),true);assert.equal(t.has('left'),true);
+ t.release('forward',2);assert.equal(t.has('forward'),false);assert.equal(t.has('left'),true);
+});
+test('reset drops all movement pointers and stale releases cannot affect their siblings',()=>{
+ const t=createPointerHolds();t.press('right',1);t.press('forward',2);t.clear();
+ assert.equal(t.has('right'),false);assert.equal(t.has('forward'),false);
+ t.press('left',1);t.release('right',1);assert.equal(t.has('left'),true);
+ t.release('left',1);assert.equal(t.has('left'),false);
+});
