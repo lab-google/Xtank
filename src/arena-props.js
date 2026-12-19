@@ -21,9 +21,48 @@ function lathe(group,mat,profile){
  return add(group,new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),48),mat);
 }
 function ring(group,mat,r,t,y){const m=add(group,new THREE.TorusGeometry(r,t,8,48),mat,0,y,0);m.rotation.x=-Math.PI/2;return m;}
+// Work directly in the original lathe's UVs. That makes the rubber foot,
+// enamel and rolled rim easy to separate at tank height without changing
+// even one vertex of the support, or adding an overlay object.
+function finishLampFoot(mesh){
+ const points=mesh.userData.solidPart.points;
+ const supportHeight=Math.max(...points.map(([,y])=>y)),outerRadius=Math.max(...points.map(([r])=>r));
+ const palette=[
+  [0,0x243036],[.15,0x293238],[.19,0x3b4649],[.24,0x839393],
+  [.31,0x657b7d],[.67,0x5d7375],[.74,0x3f5357],[.78,0x8a7551],
+  [.85,0xc5af85],[.93,0xb1a17d],[.96,0x6e6858],[1,0xb1ad9a],
+ ].map(([height,color])=>[height*supportHeight,[(color>>16)&255,(color>>8)&255,color&255]]);
+ const width=256,height=192,pixels=new Uint8Array(width*height*4);
+ for(let row=0;row<height;row++){
+  // Three.js gives each adjacent lathe profile point the same UV span.
+  const v=(row+.5)/height,section=v*(points.length-1),i=Math.floor(section),t=section-i;
+  const a=points[i],b=points[i+1],y=THREE.MathUtils.lerp(a[1],b[1],t),r=THREE.MathUtils.lerp(a[0],b[0],t);
+  const upper=Math.max(1,palette.findIndex(([limit])=>limit>=y));
+  const [lowerY,c0]=palette[upper-1],[upperY,c1]=palette[upper];
+  const percent=(y-lowerY)/(upperY-lowerY);
+  const color=c0.map((value,j)=>THREE.MathUtils.lerp(value,c1[j],percent));
+  for(let x=0;x<width;x++){
+   const angle=(x+.5)/width*Math.PI*2;
+   const brush=1.5*Math.sin(angle*37+row*1.3)+2.5*Math.sin(angle*7-row*.47);
+   const stamped=r>outerRadius*.99&&y>supportHeight*.28&&y<supportHeight*.72
+    ?9*Math.max(0,Math.cos(angle*12))**14*Math.sin(Math.PI*(y/supportHeight-.28)/.44):0;
+   const index=(row*width+x)*4;
+   for(let channel=0;channel<3;channel++)pixels[index+channel]=THREE.MathUtils.clamp(Math.round(color[channel]+brush-stamped),0,255);
+   pixels[index+3]=255;
+  }
+ }
+ const diffuse=new THREE.DataTexture(pixels,width,height,THREE.RGBAFormat);
+ diffuse.name='desk-lamp-foot-finish';diffuse.colorSpace=THREE.SRGBColorSpace;
+ diffuse.wrapS=THREE.RepeatWrapping;diffuse.minFilter=THREE.LinearMipmapLinearFilter;
+ diffuse.magFilter=THREE.LinearFilter;diffuse.generateMipmaps=true;diffuse.needsUpdate=true;
+ mesh.material.map.dispose();mesh.material.map=diffuse;mesh.material.needsUpdate=true;
+ mesh.userData.finish='rubber-enamel-rolled-rim';
+}
 export function createDeskLamp(o){
  const g=rootFor(o,'lamp');
- return renderLegacySolid(g,o,{base:material(0x464b4f,.48,.65),trim:material(0x9b9f9e,.3,.78),shade:material(0x56787d,.38,.28),light:new THREE.MeshStandardMaterial({color:0xffd6a0,emissive:0xffd6a0,emissiveIntensity:.65,roughness:.55})});
+ renderLegacySolid(g,o,{base:material(0xffffff,.66,.29),trim:material(0x9b9f9e,.3,.78),shade:material(0x56787d,.38,.28),light:new THREE.MeshStandardMaterial({color:0xffd6a0,emissive:0xffd6a0,emissiveIntensity:.65,roughness:.55})});
+ finishLampFoot(g.getObjectByName('physical-base'));
+ return g;
 }
 export function createPencilVisual(o){
  return renderLegacySolid(rootFor(o,'pencil'),o,{body:material(0xe7b348,.39,.12),wood:material(0xc4a27b,.79),metal:material(0xb8bfc3,.29,.76),rubber:material(0xb76c76,.87)});

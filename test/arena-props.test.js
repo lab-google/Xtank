@@ -49,3 +49,28 @@ test('D track shoes circulate over both faces and return on reverse travel',()=>
   assert.ok(links.every((l,i)=>l.position.distanceTo(before[i])<1e-7));
  }finally{disposeTankVisual(tank);}
 });
+
+test('original lamp profile has distinct rubber, enamel and rolled metal bands in the new texture',()=>{
+ const lamp=MAPS.desk.obstacles.find(o=>o.name==='lamp'),group=createDeskLamp(lamp),foot=group.getObjectByName('physical-base');
+ const points=foot.userData.solidPart.points,tex=foot.material.map;
+ assert.equal(foot.userData.finish,'rubber-enamel-rolled-rim');
+ assert.equal(tex.name,'desk-lamp-foot-finish');
+ assert.equal(foot.geometry.parameters.points.length,points.length);
+ const {width,height,data}=tex.image,top=Math.max(...points.map(([,y])=>y)),outerSide=points[2][1];
+ const channelAverage=fraction=>{
+  const v=(1+fraction*top/outerSide)/(points.length-1),row=Math.floor(v*height);
+  return [0,1,2].map(c=>{
+   let sum=0;for(let x=0;x<width;x++)sum+=data[(row*width+x)*4+c];
+   return sum/width;
+  });
+ };
+ const sole=channelAverage(.08),enamel=channelAverage(.50),rolled=channelAverage(.87);
+ assert.ok(sole.every(x=>x<65));
+ assert.ok(enamel[1]>enamel[0]&&enamel[2]>enamel[0]);
+ assert.ok(rolled[0]>170&&rolled[0]-rolled[2]>40);
+ assert.equal(tex.colorSpace,THREE.SRGBColorSpace);
+ group.traverse(m=>{
+  m.geometry?.dispose();
+  if(m.material){m.material.map?.dispose();m.material.bumpMap?.dispose();m.material.dispose();}
+ });
+});
