@@ -41,6 +41,10 @@
 /* Guests may compare a 3D model without changing the next battle. */
 .xtank-guest-tank-choice{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:8px 10px;border:1px solid #567189;border-radius:7px;background:#18283a}
 .xtank-guest-tank-choice button{width:auto;min-height:40px;margin:0}
+/* Keep the next playable step adjacent to the active tank, above the 3D model. */
+.xtank-guest-practice-entry{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px;border-bottom:1px solid #456b82}
+.xtank-account-dialog .xtank-guest-practice-entry button{width:auto;min-height:40px;margin:0;background:var(--ui-accent,#f8ce63)!important;color:#171717!important;border-color:var(--ui-accent,#f8ce63)!important}
+.xtank-guest-practice-entry small{color:#e7f0fb}
 .xtank-guest-tank-choice button:disabled{opacity:.65;cursor:default}
 .xtank-card-grid [data-guest-tank][aria-pressed=true]{outline:2px solid #e4b765;outline-offset:-2px}
 .xtank-garage-preview select{max-width:240px;margin:0 0 8px}

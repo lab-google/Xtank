@@ -8,7 +8,7 @@ import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
 import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
-import {quickPracticeRules,quickRematchPlan} from './quick-practice.js';
+import {guestGaragePracticePlan,quickPracticeRules,quickRematchPlan} from './quick-practice.js';
 import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
 import {TouchLookTracker} from './touch-look.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
@@ -894,8 +894,8 @@ function selectedLocalRoomBots(){
  return normalizeLocalRoomBotKinds([...room.querySelectorAll('select[data-local-tank]')].map(select=>select.value),local);
 }
 let lastQuickPractice=null;
-function start({quickPractice=false,repeatQuick=null}={}){
-  const isQuick=quickPractice||Boolean(repeatQuick);
+function start({quickPractice=false,quickPlan=null}={}){
+  const isQuick=quickPractice||Boolean(quickPlan);
   if(contextLost||(isQuick&&document.querySelector('.lobby-local-room:not([hidden])')))return;
   el('startupWarning').hidden=true;
   const vehicle=window.xtankAccount?.getActiveVehicle?.();if(!vehicle&&!window.xtankAccount?.isQaGuest?.())return window.xtankAccount?.show?.();
@@ -907,11 +907,11 @@ function start({quickPractice=false,repeatQuick=null}={}){
     clearModels();lastPilotRespawnTick=null;
     const room=document.querySelector('.lobby-local-room:not([hidden])'),local=room?getLocalRoomSettings(room):null;
     if(room&&!local)throw Error('請重新建立本機 AI 房間');
-    const config=repeatQuick??local??{mode:el('modeSelect').value,mapId:el('mapSelect').value,capacity:el('roomCapacity').value,
+    const config=quickPlan??local??{mode:el('modeSelect').value,mapId:el('mapSelect').value,capacity:el('roomCapacity').value,
       minutes:el('roomMinutes').value,flagTarget:el('roomFlagTarget').value,killTarget:el('roomKillTarget').value,
       teamCount:el('roomTeamCount').value,ruleClass:el('ruleClass').value,
       ...(quickPractice?readQuickPractice():{})};
-    const selectedTank=repeatQuick?.selectedTank??el('tankSelect').value;
+    const selectedTank=quickPlan?.selectedTank??el('tankSelect').value;
     match=new Game({mode:config.mode,selectedTank,mapId:config.mapId,seed:Date.now()>>>0,size:Number(config.capacity),minutes:Number(config.minutes),flagTarget:Number(config.flagTarget),killTarget:Number(config.killTarget),teamCount:Number(config.teamCount),teamAssignments:selectedLocalRoomTeams(),botKinds:selectedLocalRoomBots()});
     // Rematch uses the game that just ended, not the hidden room defaults.
     lastQuickPractice=isQuick?{...config,selectedTank}:null;
@@ -1742,6 +1742,16 @@ el('lobbyQuickStart')?.addEventListener('click',event=>{
  void applyBattleDisplayMode();
  start({quickPractice:true});
 });
+document.addEventListener('xtank-guest-garage-practice',event=>{
+ const account=window.xtankAccount;
+ if(!account?.isQaGuest?.()||account.getActiveVehicle?.()||match||contextLost||
+   el('startMenu').hidden||el('lobbyQuickStart')?.disabled||
+   document.querySelector('.lobby-create:not([hidden]),.lobby-local-room:not([hidden]),#networkLobby:not([hidden])'))return;
+ event.preventDefault();
+ account.hide();
+ void applyBattleDisplayMode();
+ start({quickPlan:guestGaragePracticePlan(el('mapSelect').value)});
+});
 el('quickRematchTank').addEventListener('change',event=>{
  const plan=guestQuickRematch(event.currentTarget.value);
  if(plan){updateQuickRematchStats(plan);updateRematchAvailability();}
@@ -1753,7 +1763,7 @@ el('againButton').addEventListener('click',()=>{
    const tank=el('tankSelect');tank.value=plan.next.kind;
    tank.dispatchEvent(new Event('change',{bubbles:true}));
   }
-  return start({repeatQuick:plan?.config??lastQuickPractice});
+  return start({quickPlan:plan?.config??lastQuickPractice});
  }
  if(spectating)return goHome();
  // The authoritative room must accept the transition before UI leaves results.

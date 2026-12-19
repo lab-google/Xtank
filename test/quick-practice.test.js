@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {quickPracticeRules,quickRematchPlan} from '../src/quick-practice.js';
+import {guestGaragePracticePlan,quickPracticeRules,quickRematchPlan} from '../src/quick-practice.js';
 import {Game} from '../src/simulation.js';
 
 test('default quick practice keeps eight vehicles, ten minutes and the same match rules',()=>{
@@ -17,6 +17,18 @@ test('all seven bot counts work as player plus AI; short practice and flag timin
   assert.equal(flags.time,null,'flag practice still has no timer');
   assert.equal(flags.target,5);
  }
+});
+
+test('the guest garage tryout reuses a real one-minute duel without overwriting the normal practice draft or selected tank',()=>{
+ const draft=Object.freeze({...quickPracticeRules('2','3'),mode:'FLAG_HOLD',mapId:'chess'});
+ const trial=guestGaragePracticePlan(draft.mapId);
+ assert.deepEqual(trial,{...quickPracticeRules(1,1),mode:'TDM',mapId:'chess'});
+ const game=new Game({...trial,size:trial.capacity,selectedTank:'D'});
+ assert.equal(game.time,60);assert.equal(game.tanks.length,2);assert.equal(game.tanks[0].kind,'D');
+ assert.equal(game.mode,'TDM');assert.equal(game.mapId,'chess');
+ assert.deepEqual(draft,{...quickPracticeRules('2','3'),mode:'FLAG_HOLD',mapId:'chess'});
+ assert.equal(guestGaragePracticePlan('__proto__').mapId,'desk');
+ assert.equal(guestGaragePracticePlan(undefined).mapId,'desk');
 });
 
 test('changing a rematch tank preserves all quick practice rules and uses the actual vehicle stats',()=>{

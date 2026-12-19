@@ -440,6 +440,8 @@ function guestPanel(){
  if(tab==='garage'){
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>八款坦克 · 練習機庫</h2><p>預覽不會換車；按「選用」才套用到下一場單機對戰。可拖曳旋轉預覽，正式升級需登入。</p>'+
    '<div class="xtank-guest-tank-choice"><strong id="xtankGuestActiveTank" aria-live="polite"></strong><button id="xtankGuestUsePreview" class="primary" type="button" disabled>選用預覽車型</button></div>'+
+   '<div class="xtank-guest-practice-entry"><button id="xtankGuestGaragePractice" type="button" aria-describedby="xtankGuestGaragePracticeHint">試開 1 分鐘</button>'+
+   '<small id="xtankGuestGaragePracticeHint">用目前出戰的坦克對 1 台 AI。不改大廳設定，也不計正式戰績。</small></div>'+
    '<div id="xtankGaragePreview" class="xtank-garage-preview" role="group" aria-label="坦克 3D 模型預覽"></div><div class="xtank-card-grid">'+
    Object.entries(TANKS).map(([id,v])=>{
     const ability=briefTankAbility(v.ability);
@@ -471,6 +473,10 @@ function guestPanel(){
   catch(error){previewRoot.textContent='此裝置無法啟動預覽：'+error.message}
   syncChoice();
   usePreview.addEventListener('click',()=>selectPracticeTank(previewRoot.querySelector('select')?.value));
+  $('#xtankGuestGaragePractice').addEventListener('click',()=>{
+   const request=new Event('xtank-guest-garage-practice',{cancelable:true});
+   if(document.dispatchEvent(request))msg('現在無法開始練習。若有等待房間或建房設定，請先回對戰大廳。');
+  });
   for(const card of cards)card.addEventListener('click',()=>{
    const kind=card.dataset.guestTank,previewSelect=previewRoot.querySelector('select');
    selectPracticeTank(kind);
