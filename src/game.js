@@ -1,5 +1,5 @@
 import {localPreferencesStorage} from './browser-storage.js';
-import {createChessBoardVisual} from './chess-board-visual.js';
+import {createChessBoardVisual,createChessBoardEdgeVisual} from './chess-board-visual.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
 import {battleAudio} from './audio.js';
 import {eventAudibility} from './engine-audio.js';
@@ -399,13 +399,7 @@ function buildLevel(mapId,obstacles){
   for(const edge of arenaBorders)edge.visible=mapId!=='desk'&&mapId!=='chess';
   if(mapId==='chess'){
     levelGroup.add(createChessBoardVisual(WIDTH,DEPTH,squareMaterials));
-    // Low profile decorative board border; collision arena remains unobstructed.
-    const length=Math.min(WIDTH,DEPTH),left=(WIDTH-length)/2,right=left+length;
-    const rim=mat(0x172427,.72,.06);
-    box(length+.25,.1,.25,rim,WIDTH/2,.01,0,levelGroup).castShadow=false;
-    box(length+.25,.1,.25,rim,WIDTH/2,.01,DEPTH,levelGroup).castShadow=false;
-    box(.25,.1,length+.25,rim,left,.01,DEPTH/2,levelGroup).castShadow=false;
-    box(.25,.1,length+.25,rim,right,.01,DEPTH/2,levelGroup).castShadow=false;
+    levelGroup.add(createChessBoardEdgeVisual(WIDTH,DEPTH));
   } else if(mapId==='circuit'){
     const trace=mat(0x718b5e,.56,.28);
     for(let k=0;k<10;k++){
