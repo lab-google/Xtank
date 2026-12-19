@@ -39,7 +39,23 @@ const {chromium}=require('playwright');
    assert.equal(await flag.isVisible(),true);
    assert.equal(await kills.isVisible(),false);
    await mode.selectOption('TDM');assert.equal(await flag.isVisible(),false);assert.equal(await kills.isVisible(),true);
-   await mode.selectOption('FLAG_HOLD');assert.equal(await flag.inputValue(),'1');
+   const minutes=page.locator('#roomMinutes'),warning=page.locator('#lobbyCreateWarning');
+   const waiting=page.locator('.lobby-local-room'),roomName=page.locator('#roomName');
+   await minutes.fill('0');await build.click();
+   assert.ok(await create.isVisible());assert.ok(await waiting.isHidden());
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'roomMinutes');
+   assert.equal(await minutes.getAttribute('aria-describedby'),'lobbyCreateWarning');
+   assert.match(await warning.innerText(),/1–60/);
+   assert.equal(await roomName.inputValue(),'一分奪旗');assert.equal(await map.inputValue(),'chess');
+   // Hidden TDM-only settings must not block a valid flag-match draft.
+   await mode.selectOption('FLAG_HOLD');
+   assert.equal(await flag.inputValue(),'1');assert.ok(await warning.isHidden());
+   assert.equal(await minutes.getAttribute('aria-invalid'),null);
+   await flag.fill('21');await build.click();
+   assert.ok(await waiting.isHidden());
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'roomFlagTarget');
+   assert.match(await warning.innerText(),/1–20/);
+   await flag.fill('1');assert.ok(await warning.isHidden());
   }else{
    assert.equal(await flag.isVisible(),false);
    assert.equal(await kills.isVisible(),true);

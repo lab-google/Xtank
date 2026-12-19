@@ -114,16 +114,40 @@ if(!qa){
   return {input,key,name,applies,draft,label};
  });
  const showSettingWarning=(node,message)=>{node.textContent=message;node.hidden=!message;};
- const invalidSetting=(mode,valueOf)=>{
-  if(!Object.hasOwn(MAPS,valueOf('mapId')))return '請選擇有效的地圖。';
-  if(!['growth','standard'].includes(valueOf('ruleClass')))return '請選擇有效的房間規則。';
+ const settingIssue=(mode,valueOf)=>{
+  if(!Object.hasOwn(MAPS,valueOf('mapId')))return {key:'mapId',message:'請選擇有效的地圖。'};
+  if(!['growth','standard'].includes(valueOf('ruleClass')))return {key:'ruleClass',message:'請選擇有效的房間規則。'};
   for(const {key,name,applies,input} of fieldSpecs){
    if(!name||!applies(mode))continue;
    const n=Number(valueOf(key));
-   if(!Number.isInteger(n)||n<Number(input.min)||n>Number(input.max))return name+'須為 '+input.min+'–'+input.max+' 的整數。';
+   if(!Number.isInteger(n)||n<Number(input.min)||n>Number(input.max))
+    return {key,message:name+'須為 '+input.min+'–'+input.max+' 的整數。'};
   }
-  return '';
+  return null;
  };
+ const createWarning=$('#lobbyCreateWarning'),modeSelect=$('#modeSelect');
+ const creationField=key=>key==='mapId'?creationMap:fieldSpecs.find(spec=>spec.key===key).input;
+ const readCreationRule=key=>creationField(key).value;
+ let invalidCreationField=null;
+ function showCreationIssue(issue,focus=false){
+  const field=issue?creationField(issue.key):null;
+  if(invalidCreationField&&invalidCreationField!==field){
+   invalidCreationField.removeAttribute('aria-invalid');
+   invalidCreationField.removeAttribute('aria-describedby');
+  }
+  invalidCreationField=field;
+  if(field){
+   if(createWarning.previousElementSibling!==field.closest('label'))field.closest('label').after(createWarning);
+   field.setAttribute('aria-invalid','true');
+   field.setAttribute('aria-describedby',createWarning.id);
+  }
+  showSettingWarning(createWarning,issue?.message??'');
+  if(focus)field?.focus();
+ }
+ const recheckCreationIssue=()=>{
+  if(!createWarning.hidden)showCreationIssue(serverField.value.trim()?null:settingIssue(modeSelect.value,readCreationRule));
+ };
+ for(const event of ['input','change'])create.addEventListener(event,recheckCreationIssue);
  const closeLocalRoomSettings=()=>{localEditor.open=false;resetSwap();$('#localRoomMapPanel').open=true;setLocalRoomSettings(localRoom,null);};
  new MutationObserver(()=>{
   if(!localRoom.hidden||!getLocalRoomSettings(localRoom))return;
@@ -133,7 +157,7 @@ if(!qa){
  const draftValues=()=>Object.fromEntries(fieldSpecs.filter(({draft})=>!draft.disabled).map(({key,draft})=>[key,draft.value]));
  function validateDraft(){
   const selected=getLocalRoomSettings(localRoom),draft=draftValues();
-  const message=selected?invalidSetting(selected.mode,key=>draft[key]):'';
+  const message=selected?settingIssue(selected.mode,key=>draft[key])?.message??'':'';
   showSettingWarning(settingWarning,message);return !message;
  }
  editorFields.addEventListener('input',validateDraft);
@@ -167,11 +191,14 @@ if(!qa){
  const syncModeCards=()=>modes.querySelectorAll('[data-mode]').forEach(b=>{const selected=b.dataset.mode===$('#modeSelect').value;b.classList.toggle('is-active',selected);b.setAttribute('aria-pressed',String(selected));});
  $('#modeSelect').addEventListener('change',syncModeCards);syncModeCards();
  modes.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{const select=$('#modeSelect');select.value=button.dataset.mode;select.dispatchEvent(new Event('change',{bubbles:true}));});
- $('#lobbyCreateToggle').onclick=()=>{leaveLocalRoom();create.hidden=false;create.scrollIntoView({block:'nearest'});};$('#lobbyCreateClose').onclick=()=>{create.hidden=true;};
+ $('#lobbyCreateToggle').onclick=()=>{leaveLocalRoom();create.hidden=false;create.scrollIntoView({block:'nearest'});};$('#lobbyCreateClose').onclick=()=>{showCreationIssue(null);create.hidden=true;};
  $('#localRoomBack').onclick=()=>{leaveLocalRoom();create.hidden=true;};
  $('#makeRoomButton').addEventListener('click',event=>{if($('#serverAddress').value.trim())return;event.preventDefault();event.stopImmediatePropagation();const v=window.xtankAccount?.getActiveVehicle?.()||(window.xtankAccount?.isQaGuest?.()?{name:$('#playerName').value.trim()||'遊客',tank_id:$('#tankSelect').value}:null);if(!v)return;const count=Number(cap.value),mode=$('#modeSelect').value;
+ const issue=settingIssue(mode,readCreationRule);
+ showCreationIssue(issue,true);
+ if(issue)return;
  const settings={capacity:count,mode,teamCount:Number($('#roomTeamCount').value),
-  ...Object.fromEntries(fieldSpecs.map(({key,input})=>[key,input.value])),
+  ...Object.fromEntries(fieldSpecs.map(({key})=>[key,readCreationRule(key)])),
   roomName:$('#roomName').value.trim()||v.name+' 的房間',playerName:v.name,tankKind:v.tank_id};
  setLocalRoomSettings(localRoom,settings);
  const teamLimit=mode==='FLAG_HOLD'?2:Math.max(2,Math.min(count,settings.teamCount));
@@ -215,7 +242,7 @@ if(!qa){
  refreshLocalRoom=()=>{
   const selected=getLocalRoomSettings(localRoom);
   if(!selected)return;
-  const invalid=invalidSetting(mode,key=>selected[key]);
+  const invalid=settingIssue(mode,key=>selected[key])?.message??'';
   showSettingWarning(badSettings,invalid);
   $('#localRoomInfo').textContent=selected.roomName+' · '+(invalid?'調整設定後即可開戰':localRoomSummary({
    ...selected,mapName:MAPS[selected.mapId]?.name||'戰場'

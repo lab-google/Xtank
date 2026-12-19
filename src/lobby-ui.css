@@ -272,3 +272,7 @@
 #localRoomMapPanel summary{cursor:pointer;color:#ffdb88;font-weight:700}
 #localRoomMap .map-preview{margin:7px 0 0}
 #localRoomMap #mapPreviewOwnLegend:not([hidden]){color:#ffdb88}
+
+/* Keep offline-room rule feedback with the field the player can fix. */
+#lobbyCreateWarning{grid-column:1/-1;margin:0;color:#ffcbbd}
+.lobby-body .lobby-create [aria-invalid="true"]{border-color:#e9957f!important}
