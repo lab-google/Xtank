@@ -7,6 +7,7 @@ import {normalizeSensitivity,normalizeVolume,normalizeWheelZoom,wheelZoomLogStep
 import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,normalizeAimYaw,headingToward} from './camera-presets.js';
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
+import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
 import {quickPracticeRules} from './quick-practice.js';
 import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
 import {TouchLookTracker} from './touch-look.js';
@@ -118,11 +119,12 @@ function drawMapPreview(){
    spawnLegend.textContent=mode==='FFA'?'AI 練習開局出生點（非重生點）；數字是席位。':
      'AI 練習開局出生點（非重生點）；數字是隊伍。';
    if(!local&&quick)spawnLegend.textContent+='快速練習共 '+size+' 台（你和 '+(size-1)+' 台 AI）。';
+   const teamPalette=local&&mode!=='FFA'?normalizeTeamColors(local.teamColors):null;
    seats.forEach(({x,z,team},i)=>{
     const sx=x*scale,sz=z*scale;
-    ctx.fillStyle='#d6ebfa';ctx.beginPath();ctx.arc(sx,sz,5.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=teamPalette?colorHex(teamPalette[team]):'#d6ebfa';ctx.beginPath();ctx.arc(sx,sz,5.5,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#091923';ctx.lineWidth=1;ctx.stroke();
-    ctx.fillStyle='#091923';ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle=teamPalette?teamMarkerInk(teamPalette[team]):'#091923';ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText(String(mode==='FFA'?i+1:team+1),sx,sz);
    });
    const own=local?seats.find(seat=>seat.id==='player'):null;
@@ -702,9 +704,7 @@ function updateFollowCamera(player,dt){
  camera.lookAt(cameraTarget);
 }
 const allWeaponKeys=Object.keys(WEAPONS);
-const TEAM_COLORS=Object.freeze([0xff8b7b,0x77b3fa,0x6cd8ad,0xf4c36a,0xc39dff,0x63c8e6,0xe785b9,0xb7cf72]);
 let activeTeamColors=TEAM_COLORS;
-const normalizeTeamColors=colors=>TEAM_COLORS.map((c,i)=>/^#[0-9a-f]{6}$/i.test(colors?.[i]||'')?parseInt(colors[i].slice(1),16):c);
 function tankTeamColor(t){return match?.mode==='FFA'?(t.id==='player'?0xffde69:0xff7b70):activeTeamColors[t.team%activeTeamColors.length]??TEAM_COLORS[0];}
 function identityFor(t){return battleIdentity(t,match?.tanks[0],match?.mode,spectating,tankTeamColor(t));}
 function updateNameplate(sprite,t,identity){

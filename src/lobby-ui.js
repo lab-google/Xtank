@@ -1,6 +1,7 @@
 import './lobby-ui.css';
 import './classic-ui.css';
 import {getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,localRoomTeamName,setLocalRoomSettings,swapLocalRoomTeams,LOCAL_TANK_KINDS} from './local-room.js';
+import {TEAM_COLORS,colorHex} from './team-palette.js';
 import {MAPS} from './simulation.js';
 const $=s=>document.querySelector(s);
 const qa=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('qa_guest')==='1';
@@ -175,8 +176,18 @@ if(!qa){
  setLocalRoomSettings(localRoom,settings);
  const teamLimit=mode==='FLAG_HOLD'?2:Math.max(2,Math.min(count,settings.teamCount));
  const colors=document.createElement('div');colors.className='local-team-colors';colors.setAttribute('aria-label','隊伍顏色');
-  const defaults=['#ff514e','#4da8ff','#33d17a','#ffcb47','#bc82ff','#42d9e8','#ff79b7','#b1ce56'];
-  if(mode!=='FFA')for(let i=0;i<teamLimit;i++){const label=document.createElement('label');label.textContent='第 '+(i+1)+' 隊 ';const input=document.createElement('input');input.type='color';input.value=defaults[i];input.dataset.teamColor=String(i);input.addEventListener('input',()=>{const current=getLocalRoomSettings(localRoom);if(current)setLocalRoomSettings(localRoom,{...current,teamColors:[...colors.querySelectorAll('input')].map(c=>c.value)});});label.append(input);colors.append(label);}
+ if(mode!=='FFA'){
+  for(let i=0;i<teamLimit;i++){
+   const label=document.createElement('label');label.textContent='第 '+(i+1)+' 隊 ';
+   const input=document.createElement('input');input.type='color';input.value=colorHex(TEAM_COLORS[i]);input.dataset.teamColor=String(i);
+   label.append(input);colors.append(label);
+  }
+  colors.addEventListener('input',()=>{
+   const current=getLocalRoomSettings(localRoom);if(!current)return;
+   setLocalRoomSettings(localRoom,{...current,teamColors:[...colors.querySelectorAll('input')].map(c=>c.value)});
+   document.dispatchEvent(new Event('xtank-local-room-layout'));
+  });
+ }
   const roster=localRoomRoster(settings);resetSwap(mode==='FFA'?[]:roster);
   $('#localRoomSeats').replaceChildren(colors,...roster.map(seat=>{
   const row=document.createElement('div');row.className='local-seat';
