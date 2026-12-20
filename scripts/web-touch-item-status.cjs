@@ -32,6 +32,10 @@ async function main(){
         await page.locator('#startButton').tap();
         await page.waitForFunction(()=>window.xtankDiagnostics?.().match?.tick>.4,null,{timeout:65000});
         const select=page.locator('#touchItemButton'),use=page.locator('#touchUseItem');
+        assert.equal(await page.evaluate(()=>window.xtankDiagnostics().controls.selectedItem),7,
+          'guest opening selects the stocked F7 without moving it or requiring a selection tap');
+        assert.match(await select.innerText(),/7 雷達/);
+        assert.equal(await use.isEnabled(),true);
         await select.tap();
         await page.waitForFunction(()=>window.xtankDiagnostics().controls.selectedItem===7&&
           document.querySelector('#touchItemState').textContent==='就緒 · ×999');

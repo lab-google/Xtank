@@ -630,7 +630,7 @@ function clearFireInput(){
  keyboard.clear();mouseFireHeld=false;touchFirePointers.clear();touchMovePointers.clear();fireQueued=false;
  el('touchControls')?.querySelectorAll('button.pressed').forEach(button=>button.classList.remove('pressed'));
 }
-const touchItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
+const battleItemHasStock=(tank,id)=>Boolean(tank)&&Object.hasOwn(ITEMS,id)&&!hudItemState(tank,id).empty;
 const combatInputReady=()=>!rotationBlocked&&!paused&&!resultShown&&!contextLost&&pilotCanAct(match,spectating);
 const useSelectedItem=()=>{if(combatInputReady()&&selectedItem<=7)itemQueue=selectedItem;};
 const raycaster=new THREE.Raycaster(), ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.2), cursor=new THREE.Vector3();
@@ -943,7 +943,11 @@ function start({quickPractice=false,quickPlan=null}={}){
     cameraMode=practiceCameraMode;needsSpawnAim=false;
     fpsYaw=headingToward(match.tanks[0].x,match.tanks[0].z,WIDTH/2,DEPTH*.36);
     refreshFirstPersonModel(match.tanks[0].kind);showCameraMode();
-   resultShown=false;accum=0;clearFireInput();itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
+   resultShown=false;accum=0;clearFireInput();itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));
+   // Guest slots keep their saved positions; start with a stocked slot, not an
+   // empty F1. Existing explicit slot selection and official play are unchanged.
+   const pilot=match.tanks[0];
+   selectedItem=vehicle?1:Math.max(1,pilot.itemSlots.findIndex(id=>battleItemHasStock(pilot,id))+1);
     el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;el('pauseBadge').hidden=true;
     // Place the chosen view before the first visible frame instead of
     // interpolating away from a cockpit-height placeholder on rematch.
@@ -1550,7 +1554,7 @@ function updateHUD(){
   const touchName=el('touchItemName'),touchState=el('touchItemState');
   if(touchName.textContent!==touchLabel)touchName.textContent=touchLabel;
   if(touchState.textContent!==touchStatus)touchState.textContent=touchStatus;
-  touchItem.disabled=!p.alive||!slots.some(id=>touchItemHasStock(p,id));
+  touchItem.disabled=!p.alive||!slots.some(id=>battleItemHasStock(p,id));
   const touchAria=activeItem?'切換道具，目前第 '+selectedItem+' 格 '+activeItem.name:'切換道具，目前未選用';
   if(touchItem.getAttribute('aria-label')!==touchAria)touchItem.setAttribute('aria-label',touchAria);
   touchUse.disabled=!p.alive||itemState.disabled;
@@ -2284,7 +2288,7 @@ function activateTouchCommand(action){
   const tank=match.tanks[0],slots=tank?.itemSlots??DEFAULT_ITEM_SLOTS;
   for(let i=1;i<=7;i++){
    const index=(selectedItem-1+i)%7;
-   if(touchItemHasStock(tank,slots[index])){selectedItem=index+1;break;}
+   if(battleItemHasStock(tank,slots[index])){selectedItem=index+1;break;}
   }
  }else if(action==='useItem')useSelectedItem();
 }
