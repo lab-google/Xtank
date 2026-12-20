@@ -637,7 +637,10 @@ const raycaster=new THREE.Raycaster(), ground=new THREE.Plane(new THREE.Vector3(
 const cameraTarget=new THREE.Vector3(WIDTH/2,0,DEPTH/2);
 const cameraArena=Object.freeze({width:WIDTH,depth:DEPTH});
 const cameraRaycaster=new THREE.Raycaster();
-let cameraMode=3; // Original-style chase view; first-person and overhead remain available.
+// A local pilot's explicit camera choice survives their next practice in this
+// tab. It never replaces the fresh-page or network-round chase default.
+let practiceCameraMode=CAMERA_MODES[0];
+let cameraMode=practiceCameraMode;
 let cameraZoom=1,cameraZoomTarget=1;
 function scaleCameraDistance(logScale){
  if(cameraMode===4)return;
@@ -708,23 +711,24 @@ function showCameraMode(){
 function cycleCamera(){
  touchLook.reset();
  cameraMode=CAMERA_MODES[(CAMERA_MODES.indexOf(cameraMode)+1)%CAMERA_MODES.length];
+ if(match&&!online)practiceCameraMode=cameraMode;
  fpsYaw=normalizeAimYaw(match?.tanks?.[0]?.aimYaw??fpsYaw);
  showCameraMode();
 }
-function updateFollowCamera(player,dt){
+function updateFollowCamera(player,dt,snap=false){
  if(cameraMode<0){
   camera.position.lerp(new THREE.Vector3(player.x,17,player.z+17),Math.min(1,dt*4.7));
   cameraTarget.lerp(new THREE.Vector3(player.x,.85,player.z),Math.min(1,dt*5.2));
   camera.lookAt(cameraTarget);
   return;
  }
- cameraZoom+=(cameraZoomTarget-cameraZoom)*(1-Math.exp(-Math.max(dt,.001)*18));
+ cameraZoom+=(cameraZoomTarget-cameraZoom)*(snap?1:1-Math.exp(-Math.max(dt,.001)*18));
  const pose=cameraPose({...player,aimYaw:fpsYaw},cameraMode,cameraMode===3?{...cameraArena,obstacles:match?.obstacles}:cameraArena,cameraZoom);
  const desired=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);
  const target=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
- cameraTarget.lerp(target,Math.min(1,dt*5.2));
+ cameraTarget.lerp(target,snap?1:Math.min(1,dt*5.2));
  if(cameraMode===4||cameraMode===3){camera.position.copy(desired);cameraTarget.copy(target);camera.lookAt(target);return;}
- camera.position.lerp(desired,Math.min(1,dt*7));
+ camera.position.lerp(desired,snap?1:Math.min(1,dt*7));
  // Clamp the frame after smoothing too: an interpolated camera can enter
  // a solid even when its nominal pose and eventual endpoint are clear.
  const safe=clipOverheadCamera(player,camera.position,match?.obstacles);
@@ -936,12 +940,14 @@ function start({quickPractice=false,quickPlan=null}={}){
      if(vehicle){const t=match.tanks[0];t.upgrades=config.ruleClass==='growth'?vehicle.upgrades:{};t.level=vehicle.level||1;t.totalXp=vehicle.total_xp||0;t.maxShield=Math.round(t.maxShield*(1+.02*effectiveUpgrade(t.upgrades.energy||0)));t.shield=t.maxShield;}
      match.tanks[0].itemSlots=vehicle?vehicle.items.slice(0,7):practice.slots;match.tanks[0].itemsRemaining=Object.fromEntries(Object.keys(ITEMS).map(id=>[id,(vehicle?vehicle.items.includes(id):practice.slots.includes(id)&&practice.items[id])?999:0]));
      for(const t of match.tanks)models.set(t.id,tankModel(t));
-    cameraMode=3;needsSpawnAim=false;
+    cameraMode=practiceCameraMode;needsSpawnAim=false;
     fpsYaw=headingToward(match.tanks[0].x,match.tanks[0].z,WIDTH/2,DEPTH*.36);
     refreshFirstPersonModel(match.tanks[0].kind);showCameraMode();
    resultShown=false;accum=0;clearFireInput();itemQueue=0;abilityInput.clear();selectedWeapon=Math.max(0,weaponKeys.indexOf(match.tanks[0].weapon));selectedItem=1;
     el('startMenu').hidden=true;hideBattleResult();el('hud').hidden=false;el('pauseBadge').hidden=true;
-    camera.position.set(match.tanks[0].x,1.2,match.tanks[0].z+.8);cameraTarget.set(match.tanks[0].x,1.2,match.tanks[0].z-15);
+    // Place the chosen view before the first visible frame instead of
+    // interpolating away from a cockpit-height placeholder on rematch.
+    updateFollowCamera(match.tanks[0],0,true);
     viewUpdate(0);renderer.render(scene,camera);
     last=performance.now();accum=0;paused=false;
     syncBattleRotation();updateHUD();

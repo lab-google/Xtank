@@ -36,7 +36,13 @@ const {chromium}=require('playwright');
   await page.locator('#lobbyQuickStart').click();
   await page.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.35,null,{timeout:40000});
   assert.equal(await page.evaluate(()=>window.xtankDiagnostics().match.mode),'TDM');
+  assert.equal(await page.evaluate(()=>window.xtankDiagnostics().view.mode),3,'first guest practice keeps the chase default');
   await page.screenshot({path:'test-results/player-first-quick-battle.png'});
+  for(const view of [4,2]){
+   if(mobile)await page.locator('#touchCameraButton').tap();
+   else await page.keyboard.press('c');
+   await page.waitForFunction(view=>window.xtankDiagnostics().view.mode===view,view);
+  }
   await page.keyboard.press('Escape');
   const pausedTick=await page.evaluate(()=>window.xtankDiagnostics().match.tick);
   await page.locator('#pauseHomeButton').click();
@@ -64,6 +70,9 @@ const {chromium}=require('playwright');
   await page.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.35,null,{timeout:40000});
   const m=await page.evaluate(()=>window.xtankDiagnostics().match);
   assert.equal(m.tanks.length,4);assert.equal(m.mode,'TDM');assert.equal(m.tanks[1].kind,'H');
+  const reused=await page.evaluate(()=>{const d=window.xtankDiagnostics();return {mode:d.view.mode,height:d.camera[1]};});
+  assert.equal(reused.mode,2,'a new AI room in the same page preserves the last local camera choice');
+  assert.ok(reused.height>9,'the overhead camera is in position as soon as simulation starts');
   assert.ok(m.time<=60&&m.time>0,'guest practice match must use real 1-minute rule');
   assert.equal(await page.evaluate(()=>localStorage.getItem('xtank_auth_session_v1')),null,'practice mode must not create a fake Auth session');
   await page.screenshot({path:'test-results/public-guest-battle.png'});
