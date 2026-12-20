@@ -43,7 +43,8 @@ import {equipmentIcon} from './equipment-icon.js';
 import {createTankVisual,animateTankVisual} from './tank-visuals.js';
 import {batchBattleTank} from './battle-tank-batch.js';
 import {setLocalStealthVisual} from './local-stealth-visual.js';
-import {battleIdentity,plateWorldScale,tankLabelOccluded} from './battle-nameplate.js';
+import {battleIdentity,COMPACT_PILOT_PLATE_HEIGHT,fitOwnNameplate,NAMEPLATE_TEXTURE_WIDTH,
+ PILOT_PLATE_HEIGHT,plateWorldScale,tankLabelOccluded} from './battle-nameplate.js';
 import {createProjectileAssetCache} from './projectile-visuals.js';
 import {createProjectileTrail,updateProjectileTrail,trailStyle,recordTrailPoint} from './projectile-trail.js';
 import {localRoomRoster,localRoomSummary,localRoomTeamName} from './local-room.js';
@@ -747,33 +748,44 @@ const allWeaponKeys=Object.keys(WEAPONS);
 let activeTeamColors=TEAM_COLORS;
 function tankTeamColor(t){return match?.mode==='FFA'?(t.id==='player'?0xffde69:0xff7b70):activeTeamColors[t.team%activeTeamColors.length]??TEAM_COLORS[0];}
 function identityFor(t){return battleIdentity(t,match?.tanks[0],match?.mode,spectating,tankTeamColor(t));}
-function updateNameplate(sprite,t,identity){
+function fitNameplateText(ctx,text,maxWidth){
+ let label=text;
+ while(label.length>1&&ctx.measureText(label).width>maxWidth)label=label.slice(0,-1);
+ if(label!==text){
+  while(label.length>1&&ctx.measureText(label+'…').width>maxWidth)label=label.slice(0,-1);
+  label+='…';
+ }
+ return label;
+}
+function updateNameplate(sprite,t,identity,compact=false){
  const name=String(t.name||(t.id==='player'?el('playerName').value:('AI '+t.id))).trim().slice(0,32);
  const accent='#'+identity.color.toString(16).padStart(6,'0'),level=Math.max(1,Number(t.level)||1);
  const hp=Math.round(20*Math.max(0,Math.min(1,t.hp/Math.max(1,t.maxHp))))/20;
  const shield=Math.round(20*Math.max(0,Math.min(1,t.shield/Math.max(1,t.maxShield))))/20;
- const self=identity.kind==='self',key=[name,level,identity.relation,accent,self?'':hp,self?'':shield].join('|');
+ const self=identity.kind==='self',key=[name,level,identity.relation,accent,compact,self?'':hp,self?'':shield].join('|');
  if(sprite.userData.key===key)return;
  sprite.userData.key=key;
  const canvas=sprite.material.map.image,ctx=canvas.getContext('2d');
- const w=416,h=self?68:100;
- if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+ const w=NAMEPLATE_TEXTURE_WIDTH,h=self?(compact?COMPACT_PILOT_PLATE_HEIGHT:PILOT_PLATE_HEIGHT):100;
+ // Keep the GPU texture size stable when this pilot switches camera modes.
+ // Paint in authored coordinates, and match that aspect in the world sprite.
+ ctx.setTransform(1,0,0,canvas.height/h,0,0);
  ctx.clearRect(0,0,w,h);
- ctx.fillStyle='#0a1018';ctx.fillRect(2,2,w-4,h-10);
- ctx.strokeStyle='#e8eef5';ctx.lineWidth=2;ctx.strokeRect(2,2,w-4,h-10);
- ctx.fillStyle=accent;ctx.fillRect(4,4,8,h-14);
+ const base=compact?h-7:h-10;
+ ctx.fillStyle='#0a1018';ctx.fillRect(2,2,w-4,base);
+ ctx.strokeStyle='#e8eef5';ctx.lineWidth=2;ctx.strokeRect(2,2,w-4,base);
+ ctx.fillStyle=accent;ctx.fillRect(4,4,8,base-4);
  ctx.fillStyle=accent;ctx.font='bold 27px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
- ctx.fillText(identity.symbol+' '+identity.relation,22,21,145);
- ctx.fillStyle='#e6edf5';ctx.font='bold 25px sans-serif';ctx.textAlign='right';ctx.fillText('Lv.'+level,w-15,21);
+ ctx.fillText(identity.symbol+' '+identity.relation,22,compact?18:21,compact?91:145);
+ ctx.fillStyle='#e6edf5';ctx.font='bold 25px sans-serif';ctx.textAlign='right';ctx.fillText('Lv.'+level,w-15,compact?18:21);
  ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.textAlign='left';
- let label=name;while(label.length>1&&ctx.measureText(label).width>w-39)label=label.slice(0,-1);
- if(label!==name){while(label.length>1&&ctx.measureText(label+'…').width>w-39)label=label.slice(0,-1);label+='…';}
- ctx.fillText(label,22,49);
+ const textWidth=compact?w-214:w-39;
+ ctx.fillText(fitNameplateText(ctx,name,textWidth),compact?121:22,compact?18:49,textWidth);
  if(!self){
   const bar=(y,fraction,color)=>{ctx.fillStyle='#34404e';ctx.fillRect(22,y,w-44,9);ctx.fillStyle=color;ctx.fillRect(22,y,(w-44)*fraction,9);};
   bar(68,hp,'#62df8d');bar(80,shield,'#a7b5ff');
  }
- ctx.beginPath();ctx.moveTo(w/2-9,h-9);ctx.lineTo(w/2+9,h-9);ctx.lineTo(w/2,h);ctx.closePath();ctx.fillStyle=accent;ctx.fill();
+ ctx.beginPath();ctx.moveTo(w/2-9,h-(compact?7:9));ctx.lineTo(w/2+9,h-(compact?7:9));ctx.lineTo(w/2,h);ctx.closePath();ctx.fillStyle=accent;ctx.fill();
  sprite.userData.identity={relation:identity.relation,name,level,kind:identity.kind};
  sprite.material.map.needsUpdate=true;
 }
@@ -781,8 +793,12 @@ const labelPositionScratch=new THREE.Vector3(),labelViewScratch=new THREE.Vector
 function placeBattleNameplates(){
  if(!match)return;
  camera.updateMatrixWorld();
- const height=renderer.domElement.clientHeight||innerHeight,width=renderer.domElement.clientWidth||innerWidth;
+ const viewport=renderer.domElement.getBoundingClientRect();
+ const height=viewport.height||innerHeight,width=viewport.width||innerWidth;
  const labelWidth=width<600?152:208;
+ const aimBox=!spectating&&el('aimReticle')?.getBoundingClientRect();
+ const aim=aimBox?.width?{left:aimBox.left-viewport.left,right:aimBox.right-viewport.left,
+  top:aimBox.top-viewport.top,bottom:aimBox.bottom-viewport.top}:null;
  const candidates=[];
  for(const t of match.tanks){
   const model=models.get(t.id),plate=model?.userData.nameplate;if(!plate)continue;
@@ -791,17 +807,27 @@ function placeBattleNameplates(){
   const identity=identityFor(t),self=identity.kind==='self';
   if(!self&&tankLabelOccluded(camera.position,{x:model.position.x,y:.9,z:model.position.z},match.obstacles))continue;
   if(identity.kind==='enemy'&&(match.smokes||[]).some(s=>s.time>0&&Math.hypot(t.x-s.x,t.z-s.z)<s.radius))continue;
-  updateNameplate(plate,t,identity);
   plate.getWorldPosition(labelPositionScratch);labelViewScratch.copy(labelPositionScratch).applyMatrix4(camera.matrixWorldInverse);
   const depth=-labelViewScratch.z;
-  const pixelHeight=labelWidth*(self?68:100)/416;
-  const scale=plateWorldScale(depth,camera.getEffectiveFOV(),height,labelWidth,pixelHeight);
-  if(!scale)continue;
+  if(depth<=0)continue;
   labelNdcScratch.copy(labelPositionScratch).project(camera);
   if(Math.abs(labelNdcScratch.x)>1.12||Math.abs(labelNdcScratch.y)>1.12||labelNdcScratch.z>1)continue;
   const sx=(labelNdcScratch.x+1)*width/2,sy=(1-labelNdcScratch.y)*height/2;
-  const left=sx-labelWidth/2,right=sx+labelWidth/2,top=sy-pixelHeight,bottom=sy;
-  candidates.push({plate,identity,depth,scale,left,right,top,bottom,sx,sy,pixelHeight});
+  const visualState=plate.userData;
+  const layout=self?fitOwnNameplate(sx,sy,labelWidth,aim,visualState.ownLayout,cameraMode):
+    {width:labelWidth,height:labelWidth*100/NAMEPLATE_TEXTURE_WIDTH,compact:false};
+  if(self){
+   const current=!layout?'hidden':layout.compact?'compact':'full';
+   if(visualState.ownLayout?.layout!==current||visualState.ownLayout?.mode!==cameraMode)
+     visualState.ownLayout={mode:cameraMode,layout:current};
+  }
+  if(!layout)continue;
+  const {width:pixelWidth,height:pixelHeight,compact}=layout;
+  const scale=plateWorldScale(depth,camera.getEffectiveFOV(),height,pixelWidth,pixelHeight);
+  if(!scale)continue;
+  updateNameplate(plate,t,identity,compact);
+  const left=sx-pixelWidth/2,right=sx+pixelWidth/2,top=sy-pixelHeight,bottom=sy;
+  candidates.push({plate,identity,depth,scale,left,right,top,bottom,sx,sy,pixelWidth,pixelHeight});
  }
  // Avoid stacked unreadable labels: prefer one's own label, then targets
  // closest to the aiming point. Never detach a label from its actual tank.
@@ -810,7 +836,7 @@ function placeBattleNameplates(){
  for(const p of candidates){
   if(placed.some(q=>p.left<q.right+4&&p.right>q.left-4&&p.top<q.bottom+3&&p.bottom>q.top-3))continue;
   p.plate.scale.set(p.scale.width,p.scale.height,1);p.plate.visible=true;
-  p.plate.userData.screenRect={x:p.left,y:p.top,width:labelWidth,height:p.pixelHeight};
+  p.plate.userData.screenRect={x:p.left,y:p.top,width:p.pixelWidth,height:p.pixelHeight};
   placed.push(p);
  }
 }
@@ -842,7 +868,7 @@ function tankModel(t){
    const point=new THREE.Sprite(new THREE.SpriteMaterial({map:markerTexture,transparent:true,depthWrite:false,depthTest:true,toneMapped:false}));
    point.name='local-tank-contrast-marker';point.position.set(0,1.96,0);point.scale.set(.72,.72,1);group.add(point);
   }
-  const canvas=document.createElement('canvas');canvas.width=416;canvas.height=100;
+  const canvas=document.createElement('canvas');canvas.width=NAMEPLATE_TEXTURE_WIDTH;canvas.height=100;
   const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;
   const plate=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,depthTest:true,toneMapped:false}));
   plate.center.set(.5,0);plate.position.set(0,t.id==='player'?2.42:1.7,0);plate.visible=false;

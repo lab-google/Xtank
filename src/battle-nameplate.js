@@ -6,6 +6,28 @@ export function battleIdentity(t,own,mode,spectating=false,teamColor=0xffffff){
  if(mode!=='FFA'&&t.team===own?.team)return {relation:'友軍',color:0x6cbaff,kind:'ally',symbol:'■'};
  return {relation:'敵軍',color:0xff646c,kind:'enemy',symbol:'◆'};
 }
+export const NAMEPLATE_TEXTURE_WIDTH=416;
+export const PILOT_PLATE_HEIGHT=68;
+export const COMPACT_PILOT_PLATE_HEIGHT=40;
+const AIM_PLATE_GAP=3;
+const AIM_PLATE_RECOVERY_GAP=10;
+
+// Change detail before entering the sight, but recover it only with extra
+// clearance so small camera movements cannot alternate between layouts.
+// The existing gold pilot marker remains when there is no room for text.
+export function fitOwnNameplate(x,y,fullWidth,aim,state=null,mode=null){
+ const previous=state&&state.mode===mode?state.layout:'full';
+ const fit=(width,textureHeight,compact,returning)=>{
+  const height=width*textureHeight/NAMEPLATE_TEXTURE_WIDTH;
+  const gap=returning?AIM_PLATE_RECOVERY_GAP:AIM_PLATE_GAP;
+  if(aim&&x-width/2<aim.right+gap&&x+width/2>aim.left-gap&&
+     y-height<aim.bottom+gap&&y>aim.top-gap)return null;
+  return {width,height,compact};
+ };
+ return fit(fullWidth,PILOT_PLATE_HEIGHT,false,previous!=='full')||
+  fit(Math.min(168,fullWidth),COMPACT_PILOT_PLATE_HEIGHT,true,previous==='hidden');
+}
+
 // Perspective projection gives a stable CSS-pixel plate height even when a tank
 // is far away. Camera-space depth (not Euclidean distance) is required.
 export function plateWorldScale(depth,fov,viewportHeight,widthPx,heightPx){
