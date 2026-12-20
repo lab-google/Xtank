@@ -265,7 +265,9 @@
  #hud .score-details{margin-inline-start:0;white-space:nowrap}
 }
 
-#touchControls button:disabled{opacity:.52;pointer-events:none}
+/* A disabled command must still cover its area. Pointer-events:none here
+   would start a battlefield camera gesture through the unavailable control. */
+#touchControls button:disabled{opacity:.52}
 #touchItemName,#touchItemState{display:block;line-height:1.15}
 #touchItemState{margin-top:2px;font-size:9px;font-weight:650;white-space:nowrap}
 @media(pointer:coarse) and (max-height:450px) and (orientation:landscape){

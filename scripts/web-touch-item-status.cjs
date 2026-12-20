@@ -43,6 +43,28 @@ async function main(){
           return events.some(e=>e.type==='radar'&&e.id==='player')&&stock===998&&
             /^冷卻 \d+ 秒 · ×998$/u.test(status)&&document.querySelector('#touchUseItem').disabled;
         });
+        // Cooldown refuses activation, but this part of the HUD must not
+        // become a gesture target belonging to the 3D arena underneath it.
+        const blocked=await use.boundingBox();
+        const at=await page.evaluate(({x,y,width,height})=>
+          document.elementFromPoint(x+width/2,y+height/2)?.id,blocked);
+        assert.equal(at,'touchUseItem');
+        const yaw=()=>page.evaluate(()=>window.xtankDiagnostics().view.yaw);
+        const difference=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+        const client=await page.context().newCDPSession(page);
+        async function swipe(x,y,direction,id){
+          await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id}]});
+          for(let i=1;i<=3;i++)await client.send('Input.dispatchTouchEvent',
+            {type:'touchMove',touchPoints:[{x:x+22*i*direction,y,id}]});
+          await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        }
+        const before=await yaw();
+        await swipe(blocked.x+blocked.width/2,blocked.y+blocked.height/2,-1,6);
+        assert.ok(difference(before,await yaw())<.01,'swipe starting on cooldown cannot move the camera');
+        assert.equal(await page.evaluate(()=>window.xtankDiagnostics().match.tanks[0].itemsRemaining.radar_ping),998);
+        await swipe(width*.5,height*.40,1,7);
+        assert.ok(difference(before,await yaw())>.2,'the same input starting on actual arena still aims');
+        await client.detach();
         const state=await select.innerText(),rect=await select.boundingBox();
         assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width&&rect.y>height/2&&rect.y+rect.height<=height);
         assert.deepEqual(errors,[]);
