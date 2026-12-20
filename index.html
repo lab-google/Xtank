@@ -184,7 +184,7 @@
             <button id="readyNetworkButton" class="secondary" type="button">準備</button>
             <button id="startNetworkButton" class="primary" type="button" hidden>房主：開始連線對戰</button>
             <button id="leaveNetworkButton" class="secondary" type="button">離開線上房間</button>
-          </div><section class="lobby-local-room" hidden><div class="lobby-section-title"><h2>房間等待</h2><button type="button" id="localRoomBack">離開房間</button></div><p id="localRoomInfo"></p><details id="localRoomEdit"><summary>調整地圖、房間規則與勝利條件</summary><form novalidate><p class="lobby-ai-note">套用後只更新這個 AI 房，保留已選的坦克和分隊。</p><div class="network-grid"></div><p class="lobby-ai-note" id="localSettingWarning" role="status" hidden></p><div class="local-settings-actions"><button type="submit">套用設定</button><button type="button" id="localSettingCancel">取消修改</button></div></form></details><p class="lobby-ai-note" id="localRoomBadSettings" role="status" hidden></p><section id="localTeamPlanner" class="local-team-planner" aria-labelledby="localTeamPlannerHeading" hidden>
+          </div><section class="lobby-local-room" hidden><div class="lobby-section-title"><h2>房間等待</h2><button type="button" id="localRoomBack">離開房間</button></div><p id="localRoomInfo"></p><details id="localRoomEdit"><summary id="localRoomEditSummary">調整地圖、房間規則與勝利條件</summary><form novalidate><p class="lobby-ai-note">套用後只更新這個 AI 房，保留已選的坦克和分隊。</p><div class="network-grid"></div><p class="lobby-ai-note" id="localSettingWarning" role="status" hidden></p><div class="local-settings-actions"><button type="submit">套用設定</button><button type="button" id="localSettingCancel">取消修改</button></div></form></details><p class="lobby-ai-note" id="localRoomBadSettings" role="status" hidden></p><section id="localTeamPlanner" class="local-team-planner" aria-labelledby="localTeamPlannerHeading" hidden>
             <h3 id="localTeamPlannerHeading">開戰前佈陣</h3>
             <ul id="localTeamCapacity" aria-label="各隊目前人數"></ul>
             <p class="lobby-ai-note" id="localTeamWarning" role="status"></p>
@@ -401,7 +401,10 @@
           </table>
         </section>
         <button id="againButton" class="primary" type="button">沿用設定再戰</button>
-        <button id="returnButton" class="secondary" type="button">返回對戰大廳</button>
+        <div class="result-exit-actions">
+          <button id="resultBackToAiRoom" class="secondary" type="button" hidden>返回 AI 房間調整</button>
+          <button id="returnButton" class="secondary" type="button">返回對戰大廳</button>
+        </div>
 
       </div>
     </dialog>

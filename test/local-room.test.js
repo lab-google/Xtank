@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,setLocalRoomSettings,swapLocalRoomTeams} from '../src/local-room.js';
+import {completedLocalRoom,getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,setLocalRoomSettings,swapLocalRoomTeams} from '../src/local-room.js';
 
 test('committed offline room options are immutable and scoped to that room panel',()=>{
  const panel={},nextPanel={};
@@ -16,6 +16,20 @@ test('committed offline room options are immutable and scoped to that room panel
  assert.equal(getLocalRoomSettings(nextPanel),null);
  setLocalRoomSettings(panel,null);
  assert.equal(getLocalRoomSettings(panel),null);
+});
+
+test('only a finished offline AI room with committed settings can be restored from results',()=>{
+ const panel={hidden:false}, state={panel,ended:true,online:null,spectating:false};
+ assert.equal(completedLocalRoom(state),null,'quick play or a stale room has no committed settings');
+ setLocalRoomSettings(panel,{mode:'TDM',mapId:'chess',teamColors:['#ff8b7b','#77b3fa']});
+ assert.equal(completedLocalRoom(state),panel,'reuse the same room, not a clone of default inputs');
+ assert.equal(completedLocalRoom({...state,ended:false}),null,'active and paused battles are not completed');
+ assert.equal(completedLocalRoom({...state,online:{}}),null,'network matches use their own lobby');
+ assert.equal(completedLocalRoom({...state,spectating:true}),null,'spectators do not own an AI room');
+ panel.hidden=true;
+ assert.equal(completedLocalRoom(state),null);
+ panel.hidden=false;setLocalRoomSettings(panel,null);
+ assert.equal(completedLocalRoom(state),null,'explicit exit cannot restore discarded settings');
 });
 
 test('offline 4-seat room stages one human plus three NPCs without any network',()=>{

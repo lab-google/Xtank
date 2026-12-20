@@ -7,7 +7,7 @@ import {eventAudibility} from './engine-audio.js';
 import {normalizeSensitivity,normalizeVolume,normalizeWheelZoom,wheelZoomLogStep,readInputPreference,saveInputPreference,aimDelta} from './input-preferences.js';
 import {version as appVersion} from '../package.json';
 import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from './camera-presets.js';
-import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
+import {completedLocalRoom,getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
 import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
 import {guestGaragePracticePlan,quickPracticeRules,quickRematchPlan} from './quick-practice.js';
 import {battleSkillEnergy,briefTankAbility,describeBattleSkill} from './tank-ability-brief.js';
@@ -1014,7 +1014,7 @@ function openLocalRoom(){
  el('localRoomPanel').hidden=false;
  el('localRoomPanel').scrollIntoView?.({block:'nearest',behavior:'smooth'});
 }
-function goHome(){
+function goHome({keepLocalRoom=null}={}){
   lastQuickPractice=null;
   battleAudio.stopDrive();clearBattleInput();
   el('battleChat').hidden=true;
@@ -1022,10 +1022,10 @@ function goHome(){
   online?.close();online=null;networkSlot=null;networkRoomId=null;officialWeaponAllowlist=null;
   officialRound=false;roundSettlementSaved=false;
   el('networkLobby').hidden=true;if(el('localRoomPanel'))el('localRoomPanel').hidden=true;
-  // The authenticated lobby builds a different AI-room panel. Clear it when
-  // returning from battle; otherwise the previous room remains over the hub.
+  // All ordinary exits still discard the custom room. Only the explicit
+  // result action keeps its existing settings and seat editor in place.
   const authenticatedRoom=document.querySelector('.lobby-local-room');
-  if(authenticatedRoom)authenticatedRoom.hidden=true;
+  if(authenticatedRoom&&authenticatedRoom!==keepLocalRoom)authenticatedRoom.hidden=true;
   const createPanel=document.querySelector('.lobby-create');
   if(createPanel)createPanel.hidden=true;
   paused=true;match=null;lastPilotRespawnTick=null;syncPilotRecovery();clearModels();el('startMenu').hidden=false;hideBattleResult();
@@ -1389,6 +1389,11 @@ function hideBattleResult(){
   const dialog=el('resultMenu');
   if(dialog.open)dialog.close();
   dialog.hidden=true;
+  el('resultBackToAiRoom').hidden=true;
+}
+function resultLocalRoom(){
+ return completedLocalRoom({panel:document.querySelector('.lobby-local-room'),
+  ended:resultShown&&match?.ended,online,spectating});
 }
 function guestQuickRematch(choice){
  const account=window.xtankAccount;
@@ -1429,6 +1434,7 @@ function showResult(){
     !officialRound?'LAN 練習不發放正式獎勵':'等待官方資料庫結算與入帳…';
   if(own&&!spectating)el('resultRewards').textContent+=' · 本場坦克經驗 +'+(own.earnedXp||0);
   showQuickRematchChoice();updateRematchAvailability();
+  el('resultBackToAiRoom').hidden=!resultLocalRoom();
   const dialog=el('resultMenu'),leave=el('pauseLeaveDialog');
   if(leave.open)leave.close();
   if(keyResetDialog.open)keyResetDialog.close();
@@ -1867,6 +1873,12 @@ el('againButton').addEventListener('click',()=>{
 });
 // Escape must not dismiss a finished match behind its actions.
 el('resultMenu').addEventListener('cancel',event=>event.preventDefault());
+el('resultBackToAiRoom').addEventListener('click',()=>{
+ const room=resultLocalRoom();
+ if(!room)return;
+ goHome({keepLocalRoom:room});
+ el('localRoomEditSummary')?.focus();
+});
 el('returnButton').addEventListener('click',()=>{
  goHome();
  (el('lobbyCreateToggle')??el('startButton'))?.focus({preventScroll:true});

@@ -12,6 +12,12 @@ export function setLocalRoomSettings(panel,settings){
 }
 export function getLocalRoomSettings(panel){return localRoomSettings.get(panel)??null;}
 
+// Match results can return to a committed, still-open local AI room only.
+// Distinct from restarting immediately or discarding the room at the hub.
+export function completedLocalRoom({panel,ended,online,spectating}){
+ return ended&&!online&&!spectating&&panel&&!panel.hidden&&getLocalRoomSettings(panel)?panel:null;
+}
+
 function localRoomShape({capacity=8,mode='TDM',teamCount=2}={}){
  const count=Math.max(2,Math.min(8,Math.trunc(Number(capacity))||8));
  const teams=mode==='TDM'?Math.max(2,Math.min(count,Math.trunc(Number(teamCount))||2)):2;
