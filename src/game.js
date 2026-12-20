@@ -33,7 +33,7 @@ import {chessBoardTiles,fitMapField} from './map-geometry.js';
 import {radarContact,drawRadarSymbol,drawRadarForwardCue,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
-import {localMatchRecap,localTeamResult,matchScoreboard,teamScoreRows} from './hud-scoreboard.js';
+import {crossedLocalClockWarning,localClockUrgent,localMatchRecap,localTeamResult,matchScoreboard,roundClockLabel,ROUND_WARNING_SECONDS,teamScoreRows} from './hud-scoreboard.js';
 import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds,pauseControlKeys,pilotGuideKeys} from './controls.js';
@@ -1325,9 +1325,15 @@ function tick(dt){
     }
   }else{
     const ability=abilityInput.consume();
+    const previousTime=match.time;
     const events=match.update(dt,{dx:moveX,dz:moveZ,aimYaw:aimYaw(),fire:active&&(hasHeldTrigger()||fireQueued),item:active?itemQueue:0,ability:active&&ability});
     itemQueue=0;fireQueued=false;sampleProjectilePaths(performance.now());handleEvents(events);
+    // Keep the small clock current at the simulation second boundary even
+    // when a slow renderer delays the rest of the expensive HUD update.
+    if(match.ended||Math.ceil(previousTime)!==Math.ceil(match.time))
+      syncRoundClock(roundClockLabel(match.time),!match.ended&&localClockUrgent(match.time));
     if(match.ended)showResult();
+    else if(crossedLocalClockWarning(previousTime,match.time))battleAudio.roundClockWarning();
   }
 }
 function markOwnTeam(node){
@@ -1433,6 +1439,13 @@ function syncPilotRecovery(){
   if(button.disabled!==waiting)button.disabled=waiting;
  }
 }
+function syncRoundClock(label,urgent){
+ const clock=el('scoreClock'),notice=el('clockUrgency');
+ if(clock.textContent!==label)clock.textContent=label;
+ clock.toggleAttribute('data-urgent',urgent);
+ const message=urgent?'最後 '+ROUND_WARNING_SECONDS+' 秒':'';
+ if(notice.textContent!==message)notice.textContent=message;
+}
 function updateHUD(){
   syncPilotRecovery();
   const p=match?.tanks[0];
@@ -1472,10 +1485,10 @@ function updateHUD(){
     }));
     scoreEntries.dataset.current=scoreKey;
   }
-  const target=el('scoreTarget'),clock=el('scoreClock');
+  const target=el('scoreTarget');
   if(target.textContent!==score.target)target.textContent=score.target;
   target.hidden=!score.target;
-  if(clock.textContent!==score.clock)clock.textContent=score.clock;
+  syncRoundClock(score.clock,!online&&!resultShown&&localClockUrgent(match.time));
   const objective=flagObjectiveHud(match,spectating?null:p);
   const objectiveHud=el('flagObjectiveHud');
   objectiveHud.hidden=!objective;

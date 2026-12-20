@@ -1,3 +1,4 @@
+import {crossedLocalClockWarning,localClockUrgent,roundClockLabel} from '../src/hud-scoreboard.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/simulation.js';
@@ -86,4 +87,17 @@ test('local result context shows the played map and rules, and elapsed simulatio
   assert.equal(localMatchRecap({...chess,tick:NaN},'棋盤戰場'),null);
   assert.equal(localMatchRecap({...chess,mode:'__proto__'},'棋盤戰場'),null);
   assert.equal(localMatchRecap(chess,undefined),null);
+});
+
+test('final ten seconds have a single edge from the local clock and stop before results',()=>{
+ assert.equal(localClockUrgent(null),false);
+ for(const invalid of [undefined,Infinity,NaN,0,-1,'9',10.001])assert.equal(localClockUrgent(invalid),false);
+ assert.equal(localClockUrgent(10),true);assert.equal(localClockUrgent(.05),true);
+ const chain=[11,10.1,10.05,9.99999,9.99999,9.9,9.75,.05,0];
+ const transitions=chain.slice(1).filter((time,i)=>crossedLocalClockWarning(chain[i],time));
+ assert.deepEqual(transitions,[9.99999]);
+ for(const [old,now] of [[null,9],[10,9],[20,0],[11,null],[Infinity,9]])assert.equal(crossedLocalClockWarning(old,now),false);
+ assert.equal(crossedLocalClockWarning(10.05,10),true,'exact edge also reports once');
+ assert.deepEqual([null,60,10.05,10,9.80,.05,0,-.05].map(roundClockLabel),
+  ['不限時','01:00','00:11','00:10','00:10','00:01','00:00','00:00']);
 });

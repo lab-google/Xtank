@@ -62,6 +62,7 @@ export const battleAudio={
   filter.frequency.setTargetAtTime(Math.min(1400,mix.frequency*4),at,.08);gain.gain.setTargetAtTime(mix.gain,at,.05);
  },
  stopDrive(){if(this.engine&&this.ctx)this.engine.gain.gain.setTargetAtTime(0,this.ctx.currentTime,.025);},
+ roundClockWarning(){this.play(880,660,.16,.085,'sine');},
  play(start,end,duration,loudness,wave='triangle'){
   const c=this.ctx;if(!c||!this.master||c.state!=='running'||!this.volume)return;
   const at=c.currentTime,o=c.createOscillator(),g=c.createGain();

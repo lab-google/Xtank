@@ -46,6 +46,16 @@ export function localMatchRecap(match,mapName){
  return {identity:localResultModes[mode]+' · '+mapName,elapsed,goal};
 }
 
+export const ROUND_WARNING_SECONDS=10;
+// Local simulation runs on a monotonic clock. Null is timed-off, and zero
+// belongs to results. Re-reading or resuming the same timer cannot replay it.
+export function localClockUrgent(remaining){
+ return Number.isFinite(remaining)&&remaining>0&&remaining<=ROUND_WARNING_SECONDS;
+}
+export function crossedLocalClockWarning(previous,remaining){
+ return Number.isFinite(previous)&&previous>ROUND_WARNING_SECONDS&&localClockUrgent(remaining);
+}
+
 export function matchScoreboard(match,player,showOwnTeam=true){
   const flagGoal=match.mode==='FLAG_HOLD'&&Number.isInteger(match.target)&&match.target>0?match.target:null;
   const entries=match.mode==='FFA'
@@ -56,7 +66,11 @@ export function matchScoreboard(match,player,showOwnTeam=true){
         captureProgress:{value:points,max:flagGoal,label:label+'奪旗進度'+(own?'（我方）':'')}};
     });
   const target=match.mode==='FFA'?'':flagGoal===null?'勝利目標 '+match.target:'先達 '+flagGoal+' 旗獲勝';
-  const seconds=Math.max(0,Math.ceil(match.time));
-  const clock=match.time===null?'不限時':String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
-  return {entries,target,clock};
+  return {entries,target,clock:roundClockLabel(match.time)};
+}
+
+export function roundClockLabel(remaining){
+ if(remaining===null)return '不限時';
+ const seconds=Math.max(0,Math.ceil(remaining));
+ return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
 }

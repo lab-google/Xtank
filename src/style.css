@@ -257,6 +257,9 @@
 .score-entry+.score-entry::before{content:"／";margin-inline-end:.2em}
 .score-details{margin-inline-start:.9em}
 .score-details #scoreClock{margin-inline-start:.35em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#scoreClock[data-urgent]{color:#ffe28b}
+#clockUrgency{display:block;margin-top:3px;color:#ffe28b;text-align:center;font-size:clamp(10px,1vw,13px);line-height:1.2;white-space:nowrap}
+#clockUrgency:empty{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 @media(pointer:coarse){
  #hud #scoreText{display:grid;justify-items:center;gap:3px;white-space:normal;max-width:min(72vw,270px);overflow:visible;text-overflow:clip;line-height:1.2}
  #hud .score-entries{justify-content:center;flex-wrap:wrap}
