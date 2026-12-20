@@ -3,6 +3,7 @@ import {chessBoardTiles} from './map-geometry.js';
 import {isClassicMap} from './classic-maps.js';
 import {createClassicFloor} from './classic-map-art.js';
 import {applyMapFinish} from './map-materials.js';
+import {circuitTerminalFanouts} from './circuit-fanout.js';
 
 // Decorative floor microgeometry with no collision or gameplay effects.
 // All details are original procedural art and are not represented as original
@@ -296,6 +297,22 @@ export function createMapSurfaceDetails(mapId,width,depth,obstacles=[]){
                     [x,.049,z+sz*1.65,.24,.008,3.3,0]);
    }
   }
+  // Preserve the etched substrate, but replace the old independent green
+  // course-wide grid with recognizable traces that start at real contacts.
+  // The routes, solder feet and test pads reuse existing static floor batches.
+  const fanouts=circuitTerminalFanouts(width,depth,obstacles);
+  for(const {path,contact,trackWidth,terminalSize} of fanouts){
+   for(let i=1;i<path.length;i++){
+    const [a,b]=path[i-1],[c,d]=path[i];
+    const size=Math.hypot(c-a,d-b);
+    signalBuses.push([(a+c)/2,.058,(b+d)/2,size+trackWidth*.45,.012,trackWidth,-Math.atan2(d-b,c-a)]);
+   }
+   const [x,z]=path.at(-1);
+   vias.push([x,.071,z,terminalSize, .012,terminalSize*.76,0]);
+   chipPins.push([contact[0],.067,contact[1],trackWidth*2.1,.012,trackWidth*1.45,0]);
+  }
+  root.userData.fanout={groups:fanouts.length,segments:fanouts.reduce((n,b)=>n+b.path.length-1,0),
+   terminalPads:fanouts.length,collidable:false};
   batch(root,signalBuses,0xd39d56,{metalness:.60,roughness:.32,name:'circuit-routed-signal-buses'});
   batch(root,silkscreen,0x9abdb1,{metalness:0,roughness:.78,name:'circuit-component-silkscreen'});
   batch(root,traces,0xad915a,{metalness:.58,roughness:.45});

@@ -1,3 +1,4 @@
+import {CHIP_SIDE_CONTACTS,chipContactOffset} from './circuit-fanout.js';
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {renderLegacySolid} from './legacy-map-render.js';
@@ -74,12 +75,12 @@ export function createChipVisual(o){
  // Electrical contact markings follow the actual solid base faces. They
  // are shallow surface inlays, never freestanding collidable-looking pins.
  const pin=material(0xc0a678,.32,.8),tmp=new THREE.Object3D();
- const m=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),pin,60);
+ const m=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),pin,2*(CHIP_SIDE_CONTACTS.x+CHIP_SIDE_CONTACTS.z));
  let index=0;
  for(const axis of ['x','z'])for(const side of [-1,1]){
-  const span=axis==='x'?d:w,out=axis==='x'?w:d,count=axis==='x'?16:14;
+  const span=axis==='x'?d:w,out=axis==='x'?w:d,count=CHIP_SIDE_CONTACTS[axis];
   for(let i=0;i<count;i++){
-   const u=span*(-.43+.86*i/(count-1));
+   const u=chipContactOffset(axis,span,i);
    tmp.position.set(axis==='x'?side*(out/2+.002):u,foot*.48,axis==='z'?side*(out/2+.002):u);
    tmp.scale.set(span*.025,foot*.72,1);
    tmp.rotation.set(0,axis==='x'?side*Math.PI/2:side>0?0:Math.PI,0);

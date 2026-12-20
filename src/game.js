@@ -376,12 +376,6 @@ function buildLevel(mapId,obstacles){
   if(mapId==='chess'){
     levelGroup.add(createChessBoardVisual(WIDTH,DEPTH,squareMaterials));
     levelGroup.add(createChessBoardEdgeVisual(WIDTH,DEPTH));
-  } else if(mapId==='circuit'){
-    const trace=mat(0x718b5e,.56,.28);
-    for(let k=0;k<10;k++){
-      box(WIDTH-2*MAP_SCALE,.035,.06,trace,WIDTH/2,.015,(1.4+k*3.2)*MAP_SCALE_Z,levelGroup).castShadow=false;
-      box(.06,.035,DEPTH-2*MAP_SCALE_Z,trace,(2.4+k*4.8)*MAP_SCALE,.016,DEPTH/2,levelGroup).castShadow=false;
-    }
   }
   if(mapId==='railway')levelGroup.add(createRailwayMazeVisual(obstacles));
   for(const o of mapId==='railway'?[]:obstacles){
@@ -2534,6 +2528,7 @@ handleEvents=function(events){
 if(['localhost','127.0.0.1','[::1]'].includes(location.hostname))Object.defineProperty(window,'xtankFrameSample',{value:()=>({frame:renderer.info.render.frame,tick:match?.tick??0}),writable:false});
 Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.stringify({
  now:performance.now()/1000,gpuRenderer,softwareGPU,frameMs,viewport:{width:innerWidth,height:innerHeight},view:{mode:cameraMode,name:CAMERA_VIEWS[cameraMode].name,yaw:fpsYaw},mapBounds:{width:WIDTH,depth:DEPTH},qualityReduced,graphics:{quality:graphicsQuality,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled,highContrast,arenaProfileReduced},paused,contextLost,orientation:{blocked:rotationBlocked,soloHeld:rotationSoloHeld,inputHeld:rotationInputHeld},controls:{bindings,selectedItem,selectedWeapon,aimSensitivity},online:!!online,networkSlot,networkRoomId,
+ circuitSurface:match?.mapId==='circuit'?levelGroup.getObjectByName('map-surface-circuit')?.userData.fanout:null,
  match:match?{mode:match.mode,mapId:match.mapId,target:match.target,time:match.time,tick:match.tick,ended:match.ended,
  tanks:match.tanks,projectiles:match.projectiles,scores:match.scores,flag:match.flag,
  smokes:match.smokes,repairFields:match.repairFields}:null,
