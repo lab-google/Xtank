@@ -53,6 +53,35 @@ async function run(){
         if(height>450)assert.ok(layout.railGap>=8,'both side instruments stay above the touch rails: '+layout.railGap);
         assert.equal(await page.locator('#weaponList').isVisible(),false,'desktop weapon strip cannot obscure landscape touch aim');
         assert.equal(await page.locator('#itemList').isVisible(),false,'desktop item strip cannot obscure landscape touch aim');
+        if(width>=480){
+          const client=await page.context().newCDPSession(page);
+          const skill=page.locator('#touchAbilityButton');
+          const bounds=await skill.boundingBox();
+          const point={x:Math.ceil(bounds.x)+8,y:Math.round(bounds.y+bounds.height/2)};
+          const actions=()=>page.locator('.touch-actions button').evaluateAll(buttons=>
+            buttons.map(button=>button.getBoundingClientRect().toJSON()));
+          const grid=await actions();
+          const pulse=async id=>{
+            await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id}]});
+            await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          };
+          await pulse(41);
+          await page.waitForFunction(()=>document.getElementById('touchAbilityButton').getAttribute('aria-pressed')==='true'&&
+            document.getElementById('touchItemState').textContent==='就緒 · ×999');
+          assert.deepEqual(await actions(),grid,'a live availability label must not move any neighboring touch target');
+          await pulse(42);
+          await page.waitForFunction(()=>document.getElementById('touchAbilityButton').getAttribute('aria-pressed')==='false'&&
+            xtankDiagnostics().match.tanks[0].abilityTime===0);
+          assert.equal(await page.evaluate(()=>xtankDiagnostics().match.tanks[0].itemsRemaining.repair),999,
+            'two taps on one stable skill target must not spend the adjacent repair');
+          await page.locator('#touchUseItem').tap();
+          await page.waitForFunction(()=>/^冷卻/.test(document.getElementById('touchItemState').textContent));
+          assert.equal(await page.evaluate(()=>xtankDiagnostics().match.tanks[0].itemsRemaining.repair),998);
+          assert.deepEqual(await actions(),grid,'repair cooldown and stock must not move any touch target');
+          const status=page.locator('#touchItemState');
+          assert(await status.evaluate(item=>item.scrollWidth<=item.clientWidth+1),'the compact label still fits its own column');
+          await client.detach();
+        }
         await page.locator('#touchWeaponPickerOpen').tap();
         await page.locator('#touchWeaponPicker').waitFor({state:'visible'});
         const picker=page.locator('#touchWeaponPicker');

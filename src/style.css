@@ -278,6 +278,17 @@
  #touchControls .touch-pad button{min-width:42px;min-height:42px}
  .touch-actions{grid-template-columns:repeat(4,minmax(48px,1fr))}
 }
+@media(pointer:coarse) and (orientation:landscape) and (min-width:480px){
+ /* A live label must never move a thumb target onto a neighboring action. */
+ #touchControls .touch-actions{
+  inline-size:clamp(204px,52vw,340px);
+  grid-auto-rows:48px;
+ }
+ #touchControls .touch-actions button{min-inline-size:0;padding:3px 4px}
+ #touchControls .touch-actions :is(#touchAbilityName,#touchItemName,#touchItemState){
+  white-space:normal;overflow-wrap:anywhere
+ }
+}
 @media(pointer:coarse) and (orientation:landscape){
  /* Use the existing touch weapon picker and item buttons, not the duplicate
     keyboard strips. They must not float over aim on tall touch displays. */
