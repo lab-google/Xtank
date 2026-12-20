@@ -23,7 +23,8 @@ import {createArenaContactShadows} from './arena-contact-shadows.js';
 import {setArenaProfileDetail,arenaProfileGeometries} from './arena-profile-detail.js';
 import {createMapSurfaceDetails} from './map-surface-details.js';
 import {batchStaticBoxes} from './static-box-batch.js';
-import {ceramicDimensions,notebookDimensions} from './desk-props.js';
+import {ceramicDimensions} from './desk-props.js';
+import {createNotebookSurface,createDeskNotebookVisual} from './desk-notebook-visual.js';
 import {createDeskLamp,createPencilVisual,createChipVisual,createCapacitorVisual,createResistorVisual} from './arena-props.js';
 import {createMuzzleFlash,visibleCombatEffect,effectStep,muzzleLocalPosition,createExplosionLayers,effectScreenRadius,guardedEffectOpacity} from './combat-fx.js';
 import {readPracticeGear} from './guest-gear.js';
@@ -228,33 +229,6 @@ sun.position.set(WIDTH*.33,45,DEPTH*.38);sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-WIDTH*.78;sun.shadow.camera.right=WIDTH*.78;
 sun.shadow.camera.top=WIDTH*.78;sun.shadow.camera.bottom=-WIDTH*.78;sun.shadow.bias=-.0005;scene.add(sun);
 const mat=(c,rough=.7,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
-// Locally generated material maps: no copied artwork or network asset requests.
-function surfaceTexture(kind){
- const c=document.createElement('canvas');
- const resolution=kind==='wood'?1024:kind==='paper'?512:1024;
- c.width=c.height=resolution;
- const ctx=c.getContext('2d');ctx.scale(resolution/256,resolution/256);let seed=7919;
- const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- ctx.fillStyle=kind==='wood'?'#bda88e':kind==='paper'?'#f6f1de':kind==='chess'?'#e3e3e3':'#8caaa3';ctx.fillRect(0,0,256,256);
- if(kind==='wood'){
-  // Varied veneer bands, rather than uniform high contrast streaks.
-  for(let i=0;i<16;i++){
-   const y=i*16;ctx.fillStyle=i%3===0?'rgba(75,53,36,.028)':'rgba(246,232,212,.027)';ctx.fillRect(0,y,256,16);
-   ctx.fillStyle='rgba(72,48,32,.045)';ctx.fillRect(0,y,256,.45);
-  }
-  for(let i=0;i<230;i++){const y=rand()*256;ctx.strokeStyle=i%3?'rgba(79,43,23,.050)':'rgba(255,232,193,.075)';ctx.lineWidth=.30+rand()*1.2;ctx.beginPath();ctx.moveTo(0,y);for(let x=0;x<=256;x+=8)ctx.lineTo(x,y+Math.sin(x*.035+i)*1.25+Math.sin(x*.12+i*.4)*.55);ctx.stroke();}
-  for(let i=0;i<1300;i++){ctx.fillStyle=i%2?'rgba(65,45,29,.055)':'rgba(255,248,222,.09)';ctx.fillRect(rand()*256,rand()*256,1+rand()*4,.45);}
- }else if(kind==='chess'){
-  for(let i=0;i<3000;i++){ctx.fillStyle=i%2?'rgba(40,40,40,.055)':'rgba(255,255,255,.10)';ctx.fillRect(rand()*256,rand()*256,.4+rand()*2,.4+rand()*2);}
- }else if(kind==='paper'){
-  for(let i=0;i<1100;i++){ctx.fillStyle=i%2?'rgba(110,90,65,.08)':'rgba(255,255,255,.20)';ctx.fillRect(rand()*256,rand()*256,1+rand()*2,1);}
-
- }else{
-  ctx.strokeStyle='rgba(19,73,64,.28)';ctx.lineWidth=1;for(let i=0;i<256;i+=16){ctx.strokeRect(i,0,1,256);ctx.strokeRect(0,i,256,1);}
-  ctx.fillStyle='rgba(235,215,142,.42)';for(let x=8;x<256;x+=32)for(let y=8;y<256;y+=32){ctx.beginPath();ctx.arc(x,y,1.5,0,Math.PI*2);ctx.fill();}
- }
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(kind==='wood'?12:3,kind==='wood'?18:3);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
-}
 // The cylindrical surface is many times wider than it is high. Generate a
 // wide unwrap at its physical aspect ratio, not a square stretched logo.
 function ceramicTexture(d,strawberry=false){
@@ -315,9 +289,9 @@ function ceramicTexture(d,strawberry=false){
  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
 }
-const wood=mat(0xd6b082,.62,.015),paper=mat(0xe5dfcc),bluePaper=mat(0x526784);
+const wood=mat(0xd6b082,.62,.015);
+const notebookSurface=createNotebookSurface(renderer.capabilities.getMaxAnisotropy());
 applyMapFinish(wood,'wood',{repeatX:8,repeatY:12,bump:.036});
-paper.map=surfaceTexture('paper');paper.bumpMap=paper.map;paper.bumpScale=.007;
 const steel=mat(0x495c6b,.4,.45),pencilMat=mat(0xf0bd48),dark=mat(0x192430);
 function box(w,h,d,material,x,y,z,parent=scene){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
@@ -342,7 +316,7 @@ const squareMaterials=[applyMapFinish(mat(0xffffff,.59,.015),'marble',{repeatX:1
 const circuitFloor=applyMapFinish(mat(0x42654c,.53,.12),'pcb',{repeatX:16,repeatY:16,bump:.022});
 // Keep materials reused by the static arena and shared projectile definitions alive.
 const seoulFloor=applyMapFinish(mat(0xb4a797,.86),'stone',{repeatX:22,repeatY:22,bump:.08}),railwayFloor=applyMapFinish(mat(0x687278,.83,.31),'steelplate',{repeatX:22,repeatY:22,bump:.095});
-const permanentMaterials=new Set([wood,paper,bluePaper,steel,pencilMat,dark,...squareMaterials,boardSurround,circuitFloor,seoulFloor,railwayFloor]);
+const permanentMaterials=new Set([wood,notebookSurface,steel,pencilMat,dark,...squareMaterials,boardSurround,circuitFloor,seoulFloor,railwayFloor]);
 function releaseRenderResources(root){
   if(!root)return;
   const geometry=new Set(),materials=new Set();
@@ -358,7 +332,7 @@ function releaseRenderResources(root){
   for(const item of geometry)item.dispose();
   for(const item of materials){
     // Only map-local materials reach this list; permanent shared materials
-    // and their wood/paper textures must remain alive across matches.
+    // and their shared textures must remain alive across matches.
     for(const slot of ['map','normalMap','roughnessMap','emissiveMap','bumpMap','metalnessMap','alphaMap'])item[slot]?.dispose?.();
     item.dispose();
   }
@@ -423,30 +397,11 @@ function buildLevel(mapId,obstacles){
       continue;
     }
     if(o.type==='box'){
-      let material;
-      if(mapId==='chess')material=mat(0x35455e,.4);
-      else if(mapId==='circuit')material=mat(0x24445c,.4,.35);
-      else material=o.name.includes('notebook')?bluePaper:pencilMat;
-      const isNotebook=mapId==='desk'&&o.name.includes('notebook');
-      if(!isNotebook)box(o.x2-o.x1,o.height,o.z2-o.z1,material,(o.x1+o.x2)/2,o.height/2,(o.z1+o.z2)/2,levelGroup);
-      if(isNotebook){
-        const w=o.x2-o.x1,h=o.height,d=o.z2-o.z1,cx=(o.x1+o.x2)/2,cz=(o.z1+o.z2)/2;
-        const p=notebookDimensions(w,h,d);
-        const edgePaper=mat(0xc4bca7,.91),binding=mat(0x304562,.76);
-        box(w,p.cover,d,bluePaper,cx,p.cover/2,cz,levelGroup);
-        box(w,p.pagesHeight,d,paper,cx,h/2,cz,levelGroup);
-        box(w,p.cover,d,bluePaper,cx,h-p.cover/2,cz,levelGroup);
-        box(w*.035,p.pagesHeight,d,binding,o.x1+w*.0175,h/2,cz,levelGroup);
-        for(let j=1;j<=18;j++){
-          const y=p.cover+p.pagesHeight*j/19;
-          for(const sign of [-1,1]){
-           box(w*.98,.012,.004,edgePaper,cx,y,cz+sign*(d*.5+.001),levelGroup).castShadow=false;
-          }
-          box(.004,.012,d*.98,edgePaper,cx+w*.5+.001,y,cz,levelGroup).castShadow=false;
-        }
-        box(w*.45,.014,d*.30,paper,cx,h+.007,cz-d*.19,levelGroup).castShadow=false;
-        for(let i=0;i<5;i++)box(w*.34,.012,.035,steel,cx,h+.020,cz-d*.29+i*d*.045,levelGroup).castShadow=false;
+      if(mapId==='desk'&&o.name.includes('notebook')){
+        levelGroup.add(createDeskNotebookVisual(o,notebookSurface));continue;
       }
+      const material=mapId==='chess'?mat(0x35455e,.4):mapId==='circuit'?mat(0x24445c,.4,.35):pencilMat;
+      box(o.x2-o.x1,o.height,o.z2-o.z1,material,(o.x1+o.x2)/2,o.height/2,(o.z1+o.z2)/2,levelGroup);
     } else if(mapId==='chess'){
       levelGroup.add(createChessPieceVisual(o));
     } else if(mapId==='desk'){
