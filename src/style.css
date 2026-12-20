@@ -415,6 +415,7 @@
 .pilot-touch{display:none}
 @media (pointer:coarse){.pilot-touch{display:block}.pilot-touch p+p{margin-top:3px}}
 #pauseBadge #pausePilotHint{margin:0 0 5px;color:#d8e6f2;font-size:13px;line-height:1.35}
+#pauseBadge #resumeButton:disabled{background:#29374a;color:#f0f5ff;box-shadow:inset 0 0 0 1px #8294ac;cursor:wait}
 @media (max-height:450px){#pauseBadge #pausePilotHint{margin-bottom:3px}}
 
 .mobile-landscape-hint{padding:10px 12px;margin:0 0 12px;border:1px solid #c3a462;border-radius:7px;background:#181f29;color:#fff3cf;font-size:14px;line-height:1.5}

@@ -512,8 +512,9 @@ for(const guide of document.querySelectorAll('[data-pilot-guide]'))guide.append(
 const pilotKeyHints=Array.from(document.querySelectorAll('[data-pilot-key]'));
 function updatePausePilotHint(){
  const hint=el('pausePilotHint');
- hint.hidden=Boolean(online)||contextLost;
- hint.textContent=hint.hidden?'':coarsePilotPointer.matches?'點「繼續對戰」回到原場。':'按 '+pilotGuideKeys(bindings).pause+'，或選「繼續對戰」。';
+ hint.hidden=Boolean(online);
+ hint.textContent=hint.hidden?'':contextLost?'本局暫停中，3D 恢復後再繼續。可先返回。':
+  coarsePilotPointer.matches?'點「繼續對戰」回到原場。':'按 '+pilotGuideKeys(bindings).pause+'，或選「繼續對戰」。';
 }
 function updatePilotGuide(){
  const labels=pilotGuideKeys(bindings);
@@ -669,15 +670,22 @@ function clearBattleInput(){
  closeTouchWeaponPicker();
  clearFireInput();itemQueue=0;abilityInput.clear();touchLook.reset();
 }
+function setPauseResumeGraphicsWait(waiting){
+ const resume=el('resumeButton');
+ resume.disabled=waiting;
+ resume.textContent=waiting?'等待 3D 恢復':'繼續對戰';
+}
 function setBattlePaused(value){
  if(!match||resultShown)return;
  if((contextLost||rotationBlocked)&&!value)return;
  const menu=el('pauseBadge'),focusInMenu=menu.contains(document.activeElement);
+ const waitingForGraphics=contextLost&&!online;
  paused=Boolean(value);clearBattleInput();battleAudio.stopDrive();menu.hidden=!paused;
  if(paused&&document.pointerLockElement)document.exitPointerLock();
- el('pauseTitle').textContent=online?'選單 · 連線對局持續進行':'暫停中';
+ setPauseResumeGraphicsWait(waitingForGraphics);
+ el('pauseTitle').textContent=waitingForGraphics?'3D 顯示暫時中斷':online?'選單 · 連線對局持續進行':'暫停中';
  updatePausePilotHint();
- if(paused&&!focusInMenu)el('resumeButton').focus({preventScroll:true});
+ if(paused&&!focusInMenu&&!waitingForGraphics)el('resumeButton').focus({preventScroll:true});
  if(!paused&&focusInMenu)renderer.domElement.focus({preventScroll:true});
 }
 scene.add(camera);
@@ -1001,6 +1009,8 @@ function goHome(){
   if(createPanel)createPanel.hidden=true;
   paused=true;match=null;lastPilotRespawnTick=null;syncPilotRecovery();clearModels();el('startMenu').hidden=false;hideBattleResult();
   el('hud').hidden=true;el('pauseBadge').hidden=true;el('matchInfo').textContent='未開始';
+  setPauseResumeGraphicsWait(false);
+  if(contextLost)el('startupWarning').hidden=false;
   if(document.pointerLockElement)document.exitPointerLock();
   syncBattleRotation();
 }
@@ -2399,8 +2409,14 @@ document.addEventListener('visibilitychange',()=>{
 });
 renderer.domElement.addEventListener('webglcontextlost',event=>{
  event.preventDefault();contextLost=true;clearBattleInput();battleAudio.stopDrive();
+ const localMatchInterrupted=Boolean(match&&!resultShown&&!online);
  if(match&&!resultShown)setBattlePaused(true);
- const warning=el('startupWarning');warning.hidden=false;warning.textContent='3D 顯示暫時中斷，正在嘗試恢復。線上對局仍會在伺服器繼續；若無法恢復請重新整理。';
+ const warning=el('startupWarning');
+ // The local pause menu communicates the interruption without hiding its
+ // controls behind a separate warning. Keep the warning for the lobby.
+ warning.hidden=localMatchInterrupted;
+ warning.textContent=localMatchInterrupted?'3D 顯示暫時中斷，仍在等待恢復；若無法恢復請重新整理。':
+  '3D 顯示暫時中斷，正在嘗試恢復。線上對局仍會在伺服器繼續；若無法恢復請重新整理。';
 });
 renderer.domElement.addEventListener('webglcontextrestored',()=>{
  contextLost=false;applyGraphicsQuality();accum=0;networkAccumulator=0;last=performance.now();lastBattleRender=-Infinity;

@@ -15,6 +15,48 @@ async function assertLocalPauseTabLoop(page){
  assert.deepEqual(await read(),entry,'forward Tab from Exit returns to Resume without running combat');
 }
 
+async function assertNativeGraphicsRecovery(page, mobile){
+ const initial=await page.evaluate(()=>{
+  const canvas=document.querySelector('#viewport canvas'),gl=canvas.getContext('webgl2');
+  const extension=gl.getExtension('WEBGL_lose_context');
+  if(!extension)throw Error('Testing native graphics recovery requires WEBGL_lose_context');
+  const events=[];
+  for(const k of ['webglcontextlost','webglcontextrestored']){
+   canvas.addEventListener(k,event=>events.push({type:k,trusted:event.isTrusted}));
+  }
+  // It is the browser's real loss/restore event, not a dispatchEvent stand-in.
+  window.xtankQaGraphics={extension,gl,events};
+  extension.loseContext();
+  return window.xtankDiagnostics().match.mapId;
+ });
+ await page.waitForFunction(()=>{
+  const d=window.xtankDiagnostics(),q=window.xtankQaGraphics;
+  return d.contextLost&&d.paused&&q.gl.isContextLost()&&q.events.some(e=>e.type==='webglcontextlost'&&e.trusted);
+ });
+ const resume=page.locator('#resumeButton');
+ assert.equal(await resume.isDisabled(),true);
+ assert.equal(await resume.innerText(),'等待 3D 恢復');
+ assert.equal(await resume.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(41, 55, 74)');
+ assert.match(await page.locator('#pausePilotHint').innerText(),/恢復後再繼續/);
+ assert.equal(await page.locator('#startupWarning').isVisible(),false);
+ assert.equal(await page.locator('#pauseHomeButton').isVisible(),true);
+ const stalled=await page.evaluate(()=>window.xtankDiagnostics().match.tick);
+ await page.waitForTimeout(250);
+ assert.equal(await page.evaluate(()=>window.xtankDiagnostics().match.tick),stalled);
+ await page.evaluate(()=>window.xtankQaGraphics.extension.restoreContext());
+ await page.waitForFunction(()=>{
+  const d=window.xtankDiagnostics(),q=window.xtankQaGraphics;
+  return !d.contextLost&&d.paused&&!q.gl.isContextLost()&&d.render.calls>0&&q.events.some(e=>e.type==='webglcontextrestored'&&e.trusted);
+ });
+ assert.equal(await resume.isEnabled(),true);
+ assert.equal(await resume.innerText(),'繼續對戰');
+ assert.equal(await page.evaluate(()=>window.xtankDiagnostics().match.tick),stalled);
+ assert.equal(await page.evaluate(()=>window.xtankDiagnostics().match.mapId),initial);
+ if(mobile)await resume.tap();else await resume.click();
+ await page.waitForFunction(old=>!window.xtankDiagnostics().paused&&window.xtankDiagnostics().match.tick>old,stalled);
+ console.log('PASS native WebGL loss, local resume guard and same-match manual restoration',mobile?'touch':'desktop');
+}
+
 async function assertPauseActionsReachable(page){
  await page.locator('#pauseSettings > summary').click();
  await page.locator('#pauseSettingsContent .control-settings > summary').click();
@@ -85,6 +127,7 @@ async function run(){
   await page.keyboard.press(itemKey);
   await page.waitForFunction(()=>window.xtankDiagnostics().events.some(e=>e.type==='radar'&&e.id==='player'),null,{timeout:10000});
   console.log('PASS focus, Space resume, Tab navigation, Escape, and unchanged in-match item input:',itemKey);
+  await assertNativeGraphicsRecovery(page,false);
   await page.close();
 
   const touch=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -104,6 +147,7 @@ async function run(){
   await menu.getByRole('button',{name:'繼續對戰'}).tap();
   await touch.waitForFunction(t=>!window.xtankDiagnostics().paused&&window.xtankDiagnostics().match.tick>t,tick);
   console.log('PASS touch Pause, real click Resume, and solo simulation freeze/resume');
+  await assertNativeGraphicsRecovery(touch,true);
  }finally{if(browser)await browser.close();server.kill('SIGTERM');}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
