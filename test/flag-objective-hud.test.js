@@ -1,15 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Game,WIDTH,DEPTH} from '../src/simulation.js';
-import {flagHomeBase,flagObjectiveHud} from '../src/flag-home-base.js';
+import {NEUTRAL_FLAG_COLOR,flagScenePhase,flagHomeBase,flagObjectiveHud} from '../src/flag-home-base.js';
 
 test('flag information distinguishes self, ally, enemy and an unassigned viewer without showing carrier location or identity',()=>{
  const player={id:'player',team:0,alive:true};
  const ally={id:'teammate',team:0,alive:true,name:'Non-public name'};
  const enemy={id:'opponent',team:1,alive:true,name:'Invisible opposing name',x:101,z:202,kind:'S',abilityTime:3};
  const match={mode:'FLAG_HOLD',flag:{holder:null,respawn:0},tanks:[player,ally,enemy]};
- assert.deepEqual(flagObjectiveHud(match,player),{phase:'ground',label:'旗幟在場上',detail:'看雷達黃旗，取旗回我方房子'});
- assert.deepEqual(flagObjectiveHud(match),{phase:'ground',label:'旗幟在場上',detail:'小地圖的黃色旗幟可拾取'});
+ assert.deepEqual(flagObjectiveHud(match,player),{phase:'ground',label:'旗幟在場上',detail:'找雷達紅白旗，取旗回我方房子'});
+ assert.deepEqual(flagObjectiveHud(match),{phase:'ground',label:'旗幟在場上',detail:'小地圖的紅白旗可拾取'});
  match.flag.holder='player';
  assert.deepEqual(flagObjectiveHud(match,player),{phase:'self',label:'你持旗',detail:'回金色房子得分'});
  match.flag.holder='teammate';
@@ -70,4 +70,19 @@ test('a winning capture does not announce another flag after the match has stopp
  assert.equal(match.ended,true);
  assert.equal(match.flag.respawn,2);
  assert.equal(flagObjectiveHud(match,player),null);
+});
+
+test('neutral scene pennant retains the original red identity and only marks a free pickup',()=>{
+ const flag={holder:null,respawn:0,x:150,z:120};
+ const match={mode:'FLAG_HOLD',ended:false,flag};
+ assert.equal(NEUTRAL_FLAG_COLOR,'#c21f2d');
+ assert.equal(flagScenePhase(match),'ground');
+ assert.equal(flagScenePhase({...match,flag:{...flag,holder:'player'}}),'carried');
+ assert.equal(flagScenePhase({...match,flag:{...flag,holder:'bot3'}}),'carried');
+ assert.equal(flagScenePhase({...match,flag:{...flag,respawn:2}}),'hidden');
+ assert.equal(flagScenePhase({...match,ended:true}),'hidden');
+ assert.equal(flagScenePhase({...match,mode:'TDM'}),'hidden');
+ assert.equal(flagScenePhase({...match,flag:null}),'hidden');
+ assert.equal(flagScenePhase(null),'hidden');
+ assert.equal(flagScenePhase(match),'ground');
 });

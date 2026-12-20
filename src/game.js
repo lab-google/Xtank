@@ -30,11 +30,11 @@ import {createMuzzleFlash,visibleCombatEffect,effectStep,muzzleLocalPosition,cre
 import {readPracticeGear} from './guest-gear.js';
 import {hudItemState} from './hud-item-state.js';
 import {chessBoardTiles,fitMapField} from './map-geometry.js';
-import {radarContact,drawRadarSymbol,drawRadarForwardCue,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
+import {radarContact,drawRadarSymbol,drawRadarFlag,drawRadarForwardCue,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
 import {frameBudget,renderCadenceMs} from './frame-budget.js';
 import {crossedLocalClockWarning,localClockUrgent,localMatchRecap,localTeamResult,matchScoreboard,roundClockLabel,ROUND_WARNING_SECONDS,teamScoreRows} from './hud-scoreboard.js';
-import {FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
+import {NEUTRAL_FLAG_COLOR,NEUTRAL_FLAG_HEM,flagScenePhase,FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
 import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds,pauseControlKeys,pilotGuideKeys} from './controls.js';
 import * as THREE from 'three';
@@ -894,11 +894,11 @@ function makeFlag(){
   flagGroup=new THREE.Group();
   cylinder(.07,2.8,steel,0,1.4,0,flagGroup);
   const pennant=new THREE.Group();pennant.position.y=2.35;
-  // A subdivided cloth triangle, with the white border baked into the
+  // A subdivided cloth triangle, with the white hem baked into the
   // vertex colours and all points displaced together by a light breeze.
-  const positions=[],colors=[],steps=48,white=new THREE.Color(0xf4f1e9),red=new THREE.Color(0xc21f2d);
+  const positions=[],colors=[],steps=48,hem=new THREE.Color(NEUTRAL_FLAG_HEM),red=new THREE.Color(NEUTRAL_FLAG_COLOR);
   const point=(u,v)=>[-1.65*u,(1-u)*.46*v,0];
-  function vertex(u,v){positions.push(...point(u,v));const border=u<.035||u>.90||Math.abs(v)>.80;const c=border?white:red;colors.push(c.r,c.g,c.b);}
+  function vertex(u,v){positions.push(...point(u,v));const border=u<.035||u>.90||Math.abs(v)>.80;const c=border?hem:red;colors.push(c.r,c.g,c.b);}
   for(let i=0;i<steps;i++)for(let j=0;j<12;j++){
    const u=i/steps,U=(i+1)/steps,v=-1+2*j/12,V=-1+2*(j+1)/12;
    vertex(u,v);vertex(U,v);vertex(U,V);vertex(u,v);vertex(U,V);vertex(u,V);
@@ -914,6 +914,7 @@ function makeFlag(){
   const orb=new THREE.Mesh(new THREE.SphereGeometry(.10,12,12),mat(0xe3e8ec));orb.position.y=2.85;flagGroup.add(orb);
   const ring=new THREE.Mesh(new THREE.RingGeometry(1,1.16,32),new THREE.MeshBasicMaterial({color:0xffd749,side:THREE.DoubleSide}));
   ring.rotation.x=-Math.PI/2;ring.position.y=.03;flagGroup.add(ring);
+  flagGroup.userData={pennant,groundRing:ring,clothColor:'#'+red.getHexString()};
   scene.add(flagGroup);
 }
 makeFlag();
@@ -1300,11 +1301,15 @@ function viewUpdate(dt){
     mesh.position.set(zone.x,zone.zone==='smoke'?.85:.10,zone.z);
     mesh.material.opacity=(zone.zone==='smoke'?.13:.38)*Math.min(1,zone.time);
   }
-  flagGroup.visible=match.mode==='FLAG_HOLD'&&!match.flag.respawn;
+  const {pennant,groundRing}=flagGroup.userData;
+  const flagPhase=flagScenePhase(match);
+  flagGroup.visible=flagPhase!=='hidden';
+  // The pickup circle marks a free flag, never the floor under its carrier.
+  groundRing.visible=flagPhase==='ground';
   if(flagGroup.visible){
     flagGroup.position.set(match.flag.x,.03,match.flag.z);
-    flagGroup.children[1].rotation.y=Math.atan2(camera.position.x-flagGroup.position.x,camera.position.z-flagGroup.position.z)+Math.sin(performance.now()*.003)*.14;
-    flagGroup.children[1].userData.wave?.(performance.now()/1000);
+    pennant.rotation.y=Math.atan2(camera.position.x-flagGroup.position.x,camera.position.z-flagGroup.position.z)+Math.sin(performance.now()*.003)*.14;
+    pennant.userData.wave?.(performance.now()/1000);
   }
   const followed=match.tanks[0],visual=models.get(followed.id);
   const flagGuide=spectating?null:flagHomeGuidance(match,followed);
@@ -1634,9 +1639,6 @@ function drawMap(){
     if(o.type==='box')ctx.fillRect(o.x1*scale,o.z1*scale,(o.x2-o.x1)*scale,(o.z2-o.z1)*scale);
     else{ctx.beginPath();ctx.arc(o.x*scale,o.z*scale,o.r*scale,0,2*Math.PI);ctx.fill();}
   }
-  if(match.mode==='FLAG_HOLD'&&!match.flag.respawn){
-    drawRadarSymbol(ctx,'flag',match.flag.x*scale,match.flag.z*scale,'#ffdc42');
-  }
   const own=match.tanks[0];
   const flagGuide=spectating?null:flagHomeGuidance(match,own);
   const home=flagGuide?flagHomeBase(own.team,WIDTH,DEPTH):null;
@@ -1658,6 +1660,10 @@ function drawMap(){
   // Anchor the bottom of the house above the scoring center so the tank
   // at that location can still be seen (including its original spawn).
   if(house)drawFlagHomeMarker(ctx,house.x,house.y,flagGuide.carrying);
+  const objectiveMark=flagScenePhase(match);
+  if(objectiveMark!=='hidden'){
+    drawRadarFlag(ctx,match.flag.x*scale,match.flag.z*scale,{width,height,carried:objectiveMark==='carried'});
+  }
   const defaultRadarLabel=radarLegendLabel(match.mode,canGuide);
   const label=home?defaultRadarLabel+'、房子是我方基地（'+flagGuide.name+'）':defaultRadarLabel;
   if(canvas.getAttribute('aria-label')!==label)canvas.setAttribute('aria-label',label);
@@ -2531,6 +2537,8 @@ Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.strin
  match:match?{mode:match.mode,mapId:match.mapId,target:match.target,time:match.time,tick:match.tick,ended:match.ended,
  tanks:match.tanks,projectiles:match.projectiles,scores:match.scores,flag:match.flag,
  smokes:match.smokes,repairFields:match.repairFields}:null,
+ flagVisual:match&&flagGroup?{phase:!flagGroup.visible?'hidden':flagGroup.userData.groundRing.visible?'ground':'carried',
+  groundRing:flagGroup.visible&&flagGroup.userData.groundRing.visible,cloth:flagGroup.userData.clothColor}:null,
  nameplates:match?.tanks.map(t=>{const plate=models.get(t.id)?.userData.nameplate;return {id:t.id,visible:!!plate?.visible,identity:plate?.userData.identity,rect:plate?.visible?plate.userData.screenRect:null};}),
  events:qaEvents,networkFrames:qaNetworkFrames,networkStatus:el('networkStatus').textContent,screen:match?.tanks.map(t=>{const v=new THREE.Vector3(t.x,.84,t.z).project(camera);return {id:t.id,x:(v.x+1)*innerWidth/2,y:(1-v.y)*innerHeight/2,visible:v.z<1};}),render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
  frame:renderer.info.render.frame,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures},camera:camera.position.toArray()

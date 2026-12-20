@@ -1,3 +1,5 @@
+import {NEUTRAL_FLAG_COLOR,NEUTRAL_FLAG_HEM} from './flag-home-base.js';
+
 // Color still identifies the team. Different silhouettes identify its
 // relationship to the player even on monochrome or color-deficient displays.
 export const RADAR_SYMBOLS=Object.freeze([
@@ -8,7 +10,7 @@ const DESCRIPTIONS=Object.freeze({
   self:'三角形是自己，尖端表示車身朝向',
   ally:'圓形是隊友',
   opponent:'菱形是敵方',
-  flag:'旗形是旗幟',
+  flag:'紅布白邊的三角形是中立旗幟',
 });
 const radarLegendSymbols=mode=>RADAR_SYMBOLS.filter(([kind])=>
   (kind!=='ally'||mode!=='FFA')&&(kind!=='flag'||mode==='FLAG_HOLD'));
@@ -27,6 +29,7 @@ export function radarContact(own,t,mode){
 }
 
 export function drawRadarSymbol(ctx,kind,x,y,color,yaw=0){
+  if(kind==='flag'){drawRadarFlag(ctx,x,y+3);return;}
   ctx.beginPath();
   const poly=points=>{
     ctx.moveTo(x+points[0][0],y+points[0][1]);
@@ -41,9 +44,32 @@ export function drawRadarSymbol(ctx,kind,x,y,color,yaw=0){
   }
   if(kind==='ally')ctx.arc(x,y,3,0,Math.PI*2);
   if(kind==='opponent')poly([[0,-4],[3.8,0],[0,4],[-3.8,0]]);
-  if(kind==='flag')poly([[-3,-4],[4,-4],[1,0],[-1,0],[-1,4],[-3,4]]);
   ctx.fillStyle=color;ctx.fill();
   ctx.strokeStyle='#071018';ctx.lineWidth=1;ctx.stroke();
+}
+
+// World pole and cloth keep their original silhouette. In radar space the
+// carried pole starts outside the tank symbol, so both remain visible.
+export function radarFlagGeometry(x,y,{width=Infinity,height=Infinity,carried=false}={}){
+  const side=x>=9||x+9>width?-1:1;
+  const rise=y>=(carried?15:10)||y+(carried?15:10)>height?-1:1;
+  const poleBase=y+rise*(carried?5:0);
+  const poleTop=y+rise*(carried?13:8);
+  return {base:[x,poleBase],top:[x,poleTop],tip:[x+7*side,poleTop-3*rise],hem:[x,poleTop-6*rise]};
+}
+
+export function drawRadarFlag(ctx,x,y,bounds){
+  const {base,top,tip,hem}=radarFlagGeometry(x,y,bounds);
+  ctx.save();
+  ctx.lineJoin=ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(...base);ctx.lineTo(...top);
+  ctx.lineWidth=3.1;ctx.strokeStyle='#071018';ctx.stroke();
+  ctx.lineWidth=1.35;ctx.strokeStyle=NEUTRAL_FLAG_HEM;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(...top);ctx.lineTo(...tip);ctx.lineTo(...hem);ctx.closePath();
+  ctx.lineWidth=3.1;ctx.strokeStyle='#071018';ctx.stroke();
+  ctx.fillStyle=NEUTRAL_FLAG_COLOR;ctx.fill();
+  ctx.lineWidth=1.35;ctx.strokeStyle=NEUTRAL_FLAG_HEM;ctx.stroke();
+  ctx.restore();
 }
 
 // The triangle still tracks the physical tank. Look/movement heading can

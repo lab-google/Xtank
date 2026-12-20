@@ -1,6 +1,15 @@
 // Shared by the capture rule, AI, and client markers. Coordinates are ratios
 // of the arena, while the nine-world-unit capture radius is fixed.
 export const FLAG_CAPTURE_RADIUS=9;
+// Preserve the user's original red, white-hemmed three-dimensional pennant.
+export const NEUTRAL_FLAG_COLOR='#c21f2d';
+export const NEUTRAL_FLAG_HEM='#f4f1e9';
+
+export function flagScenePhase(match){
+ const flag=match?.flag;
+ if(match?.mode!=='FLAG_HOLD'||!flag||match.ended||flag.respawn>0)return 'hidden';
+ return flag.holder?'carried':'ground';
+}
 export function flagHomeBase(team,width,depth){
   if(team!==0&&team!==1)return null;
   return {x:width*(team===0?4:44)/48,z:depth*13/32,radius:FLAG_CAPTURE_RADIUS};
@@ -41,7 +50,7 @@ export function flagObjectiveHud(match,viewer=null){
  if(flag.respawn>0)return {phase:'reset',label:'旗幟重置中',detail:Math.ceil(flag.respawn)+' 秒後再出現'};
  if(!flag.holder){
   const hasBase=viewer?.team===0||viewer?.team===1;
-  return {phase:'ground',label:'旗幟在場上',detail:hasBase?'看雷達黃旗，取旗回我方房子':'小地圖的黃色旗幟可拾取'};
+  return {phase:'ground',label:'旗幟在場上',detail:hasBase?'找雷達紅白旗，取旗回我方房子':'小地圖的紅白旗可拾取'};
  }
  const carrier=match.tanks?.find(tank=>tank.id===flag.holder);
  if(!carrier?.alive)return {phase:'taken',label:'旗幟已被取得',detail:''};

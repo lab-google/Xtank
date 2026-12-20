@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {radarContact,drawRadarSymbol,drawRadarForwardCue,radarForwardCuePath,drawRadarLegend,radarLegendLabel,RADAR_SYMBOLS} from '../src/radar-symbols.js';
+import {radarFlagGeometry,radarContact,drawRadarSymbol,drawRadarForwardCue,radarForwardCuePath,drawRadarLegend,radarLegendLabel,RADAR_SYMBOLS} from '../src/radar-symbols.js';
 
 const player={id:'player',alive:true,team:0,x:0,z:0,kind:'X',radarTime:0,abilityTime:0};
 const other={...player,id:'bot',x:60,team:1};
@@ -18,7 +18,7 @@ test('radar distinguishes ally from opponent without exposing hidden contacts',(
 test('rendered radar symbols have distinct silhouettes even with the same fill color',()=>{
   const outlines=RADAR_SYMBOLS.map(([id])=>{
     const calls=[];
-    const ctx=Object.fromEntries(['beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,(...args)=>calls.push([method,...args])]));
+    const ctx=Object.fromEntries(['save','restore','beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,(...args)=>calls.push([method,...args])]));
     drawRadarSymbol(ctx,id,10,10,'#ffffff');
     assert.ok(calls.some(([m])=>m==='stroke'));
     return JSON.stringify(calls);
@@ -28,7 +28,7 @@ test('rendered radar symbols have distinct silhouettes even with the same fill c
 
 function symbolPath(kind,yaw){
   const calls=[];
-  const ctx=Object.fromEntries(['beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,(...args)=>calls.push([method,...args])]));
+  const ctx=Object.fromEntries(['save','restore','beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,(...args)=>calls.push([method,...args])]));
   drawRadarSymbol(ctx,kind,20,30,'#aaa',yaw);
   return calls;
 }
@@ -53,7 +53,7 @@ test('battle radar paint and accessible labels show only symbols relevant to the
   ];
   for(const [mode,expected,fontPx] of fixture){
     const drawn=[];
-    const ctx=Object.fromEntries(['fillRect','beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,()=>{}]));
+    const ctx=Object.fromEntries(['save','restore','fillRect','beginPath','moveTo','lineTo','arc','closePath','fill','stroke'].map(method=>[method,()=>{}]));
     ctx.fillText=(label,x,_y,maxWidth)=>drawn.push([label,x,maxWidth]);
     drawRadarLegend(ctx,192,128,mode);
     assert.deepEqual(drawn.map(([label])=>label),expected);
@@ -107,4 +107,14 @@ test('radar guide strokes an opaque white chevron over a dark border, without ad
  drawRadarForwardCue(ctx,60,60,-Math.PI/2,0,{width:128,height:128});
  assert.deepEqual(calls.filter(call=>call[0]==='stroke'),[['stroke','#081725',4.1],['stroke','#f6fcff',2.2]]);
  assert.equal(calls[0][0],'save');assert.equal(calls.at(-1)[0],'restore');
+});
+
+test('the outlined pennant stays distinct from the hull and flips inward at radar edges',()=>{
+ const field={width:128,height:128};
+ assert.deepEqual(radarFlagGeometry(64,64,field),
+  {base:[64,64],top:[64,56],tip:[57,59],hem:[64,62]});
+ assert.deepEqual(radarFlagGeometry(64,64,{...field,carried:true}),
+  {base:[64,59],top:[64,51],tip:[57,54],hem:[64,57]});
+ assert.deepEqual(radarFlagGeometry(4,4,{...field,carried:true}),
+  {base:[4,9],top:[4,17],tip:[11,14],hem:[4,11]});
 });
