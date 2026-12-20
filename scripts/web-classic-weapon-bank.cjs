@@ -21,7 +21,7 @@ async function run(){
    await new Promise(r=>setTimeout(r,200));
   }
   browser=await chromium.launch({headless:true,executablePath:process.env.XTANK_CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-dev-shm-usage']});
-  const scenarios=[['circuit',1366,768,false],['chess',1366,768,false],['chess',1024,600,false],['chess',844,390,true]];
+  const scenarios=[['circuit',1366,768,false],['chess',1366,768,false],['chess',1024,600,false],['chess',667,375,true],['chess',844,390,true]];
   for(const [map,width,height,mobile] of scenarios){
    const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
    const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -30,7 +30,19 @@ async function run(){
     await page.selectOption('#roomCapacity','2');await page.selectOption('#mapSelect',map);
     await page.locator('#startButton').click();
     await page.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.4,null,{timeout:65000});
-    if(!mobile){
+    if(mobile){
+     assert.equal(await page.evaluate(()=>screen.orientation.type),'landscape-primary');
+     await page.locator('#touchWeaponPickerOpen').tap();
+     await page.getByRole('button',{name:/化學爆破彈/}).tap();
+     await page.waitForFunction(()=>window.xtankDiagnostics().match.tanks[0].weapon==='chemical');
+     const stock=await page.evaluate(()=>window.xtankDiagnostics().match.tanks[0].ammo.chemical);
+     await page.locator('[data-touch="fire"]').tap();
+     await page.waitForFunction(stock=>{
+      const t=window.xtankDiagnostics().match.tanks[0];
+      const count=document.querySelector('#hudWeaponAmmo');
+      return t.ammo.chemical<stock&&count.textContent==='×'+t.ammo.chemical;
+     },stock,{timeout:15000});
+    }else{
      await page.keyboard.press('5');
      await page.waitForFunction(()=>window.xtankDiagnostics().match.tanks[0].weapon==='chemical');
      await page.keyboard.down('Control');
@@ -48,9 +60,14 @@ async function run(){
     const hud=await page.evaluate(()=>{
      const list=document.querySelector('#weaponList'),stats=window.xtankDiagnostics();
      const measure=node=>node.getBoundingClientRect().toJSON();
+     const count=document.querySelector('#hudWeaponAmmo'),name=document.querySelector('#hudWeaponName');
+     const wing=name.closest('.classic-hud-wing');
      return {map:stats.match.mapId,aim:measure(document.querySelector('#aimReticle')),
       bank:measure(list.closest('.weapons')),weapon:stats.match.tanks[0].weapon,
-      ammo:stats.match.tanks[0].ammo.chemical,columns:getComputedStyle(list).gridTemplateColumns,
+      ammo:stats.match.tanks[0].ammo.chemical,activeAmmo:count.textContent,activeBox:measure(count),
+      wing:measure(wing),activeName:measure(name),activeBadge:measure(count.parentElement),
+      forward:measure(document.querySelector('[data-touch="forward"]')),pickerOpen:document.querySelector('#touchWeaponPicker').open,
+      columns:getComputedStyle(list).gridTemplateColumns,
       slots:[...list.querySelectorAll('.slot')].filter(el=>el.getBoundingClientRect().height>0).map(el=>{
        const label=el.querySelector('.weapon-name'),count=el.querySelector('small');
        return {label:label.innerText,width:label.clientWidth,needed:label.scrollWidth,ammo:count.textContent,
@@ -63,6 +80,13 @@ async function run(){
     assert.equal(hud.map,map);assert.deepEqual(errors,[]);
     if(mobile){
      assert.equal(hud.slots.length,0,'phone landscape hides the weapon bank; the wing and touch selector show current equipment');
+     assert.equal(hud.weapon,'chemical');
+     assert.equal(hud.pickerOpen,false,'show the count in play, not by keeping the picker open');
+     assert.equal(hud.activeAmmo,'×'+hud.ammo);
+     assert.ok(hud.activeBox.width>0&&hud.activeBox.height>0,'phone shows the live count outside the picker');
+     assert.ok(hud.activeName.right<=hud.activeBox.left,'the count does not cover the equipment name');
+     assert.ok(hud.activeBox.right<=hud.wing.right&&hud.wing.right<hud.aim.left,'count stays in the wing away from the aim');
+     assert.ok(hud.activeBadge.bottom+2<=hud.forward.top,'the ammunition badge clears the upward touch target');
      continue;
     }
     assert.equal(hud.weapon,'chemical');assert.ok(hud.ammo<18);
@@ -75,7 +99,7 @@ async function run(){
    }finally{await page.close();}
   }
   assert.deepEqual(issues,[],'desktop: seven visible rows, full names, live ammunition, and clear aim center');
-  console.log('PASS circuit and chess one-row-per-slot bank and actual ammo change; touch layout unchanged');
+  console.log('PASS circuit and chess one-row-per-slot bank and actual ammo change; mobile current ammo without opening its picker');
  }finally{if(browser)await browser.close();server.kill('SIGTERM');}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
