@@ -2244,7 +2244,11 @@ weaponPickerOpen.addEventListener('click',()=>{
  syncTouchWeaponRows(rows,pilot.weapon);
  pickerMatch=match;
  touchWeaponPicker.showModal();
- (touchWeaponChoices.querySelector('[aria-pressed="true"]:not(:disabled)')??el('touchWeaponPickerClose')).focus({preventScroll:true});
+ const initialFocus=touchWeaponChoices.querySelector('[aria-pressed="true"]:not(:disabled)')??el('touchWeaponPickerClose');
+ initialFocus.focus({preventScroll:true});
+ // Reopening after a late slot was selected must reveal keyboard focus even
+ // if larger text or a shorter viewport still requires the choices to scroll.
+ initialFocus.scrollIntoView({block:'nearest',inline:'nearest'});
 });
 touchWeaponChoices.addEventListener('click',event=>{
  const option=event.target.closest('button[data-weapon-slot]');

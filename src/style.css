@@ -362,6 +362,12 @@
 #touchWeaponPicker .touch-weapon-icon,#touchWeaponPicker .touch-weapon-icon svg{display:block;width:21px;height:21px;margin:0}
 #touchWeaponPickerChoices button[aria-pressed="true"]{border-color:#e7c46e;background:#4a4029}
 #touchWeaponPickerChoices small{color:#d5e2ee;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* A landscape phone has horizontal room for the seven slots, not seven rows.
+   Keep the title, explanation and Close outside the scrollable choices. */
+@media(pointer:coarse) and (orientation:landscape) and (min-width:540px) and (max-height:450px){
+ #touchWeaponPicker[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr);width:min(590px,calc(100vw - 24px));overflow:hidden}
+ #touchWeaponPickerChoices{grid-template-columns:repeat(2,minmax(0,1fr));min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px;scroll-padding-block:2px}
+}
 @media(pointer:coarse) and (min-width:360px) and (max-width:413px) and (min-height:260px) and (max-height:299px) and (orientation:landscape){
  #touchControls #touchItemButton{grid-column:1/3}
 }

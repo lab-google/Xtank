@@ -55,12 +55,31 @@ async function run(){
         assert.equal(await page.locator('#itemList').isVisible(),false,'desktop item strip cannot obscure landscape touch aim');
         await page.locator('#touchWeaponPickerOpen').tap();
         await page.locator('#touchWeaponPicker').waitFor({state:'visible'});
-        const other=page.locator('#touchWeaponPickerChoices [data-weapon-key][aria-pressed="false"]:enabled').first();
-        const weaponKey=await other.getAttribute('data-weapon-key');
+        const picker=page.locator('#touchWeaponPicker');
+        const end=page.locator('#touchWeaponPickerChoices [data-weapon-slot="6"]:enabled');
+        const weaponKey=await end.getAttribute('data-weapon-key');
         assert.ok(weaponKey);
-        await other.tap();
+        if(height>=350&&height<=450&&width>=540){
+          const fitted=await picker.evaluate(dialog=>{
+            const rows=[...dialog.querySelectorAll('[data-weapon-slot]')];
+            const list=dialog.querySelector('#touchWeaponPickerChoices');
+            const bounds=list.getBoundingClientRect();
+            return rows.length===7&&rows.every(row=>{
+              const rect=row.getBoundingClientRect();
+              return rect.height>=44&&rect.top>=bounds.top&&rect.bottom<=bounds.bottom;
+            })&&list.scrollHeight<=list.clientHeight+1;
+          });
+          assert.equal(fitted,true,'all seven original choices fit in one landscape view with 44px minimum buttons');
+        }
+        await end.tap();
         await page.locator('#touchWeaponPicker').waitFor({state:'hidden'});
         await page.waitForFunction(weapon=>window.xtankDiagnostics().match.tanks[0].weapon===weapon,weaponKey);
+        await page.locator('#touchWeaponPickerOpen').tap();
+        await picker.waitFor({state:'visible'});
+        assert.equal(await end.getAttribute('aria-pressed'),'true');
+        assert.equal(await end.evaluate(node=>document.activeElement===node),true);
+        await page.locator('#touchWeaponPickerClose').tap();
+        await picker.waitFor({state:'hidden'});
         const initialItem=await page.evaluate(()=>window.xtankDiagnostics().controls.selectedItem);
         await page.locator('#touchItemButton').tap();
         await page.waitForFunction(index=>window.xtankDiagnostics().controls.selectedItem!==index,initialItem);
