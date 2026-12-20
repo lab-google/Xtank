@@ -5,6 +5,16 @@ const {chromium}=require('playwright');
 const port=process.env.XTANK_QA_PORT||'4180';
 const url='http://127.0.0.1:'+port+'/Xtank/?qa_guest=1';
 
+async function assertLocalPauseTabLoop(page){
+ const read=()=>page.evaluate(()=>({id:document.activeElement.id,tick:window.xtankDiagnostics().match.tick,paused:window.xtankDiagnostics().paused}));
+ const entry=await read();
+ assert.equal(entry.id,'resumeButton');
+ await page.keyboard.press('Shift+Tab');
+ assert.deepEqual(await read(),{...entry,id:'pauseHomeButton'},'reverse Tab from Resume stays in the actual pause actions');
+ await page.keyboard.press('Tab');
+ assert.deepEqual(await read(),entry,'forward Tab from Exit returns to Resume without running combat');
+}
+
 async function assertPauseActionsReachable(page){
  await page.locator('#pauseSettings > summary').click();
  await page.locator('#pauseSettingsContent .control-settings > summary').click();
@@ -53,6 +63,7 @@ async function run(){
   await page.keyboard.press('Escape');
   await page.locator('#pauseBadge').waitFor({state:'visible'});
   const initialFocus=await page.evaluate(()=>document.activeElement?.id||document.activeElement?.tagName);
+  await assertLocalPauseTabLoop(page);
   // Put the actual Resume action in focus even in the broken prior version,
   // so the result isolates the swallowed Space key from the missing focus.
   await page.locator('#resumeButton').focus();
@@ -85,6 +96,7 @@ async function run(){
   await touch.locator('[data-touch="pause"]').tap();
   const menu=touch.getByRole('dialog',{name:/暫停中/});
   await menu.waitFor({state:'visible'});
+  await assertLocalPauseTabLoop(touch);
   const tick=await touch.evaluate(()=>window.xtankDiagnostics().match.tick);
   await touch.waitForTimeout(300);
   assert.equal(await touch.evaluate(()=>window.xtankDiagnostics().match.tick),tick,'solo match remains paused');

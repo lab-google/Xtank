@@ -2223,6 +2223,20 @@ touchWeaponPicker.addEventListener('cancel',event=>{
  event.preventDefault();closeTouchWeaponPicker(true);
 });
 const touchClickActions=new Set(['camera','pause','nextItem','useItem']);
+// A paused local match leaves only its own controls in the keyboard cycle.
+function wrapLocalPauseTab(event){
+ const menu=el('pauseBadge');
+ if(online||!match||!paused||menu.hidden)return false;
+ const stops=[...menu.querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex]')]
+  .filter(node=>node.tabIndex>=0&&!node.matches(':disabled')&&!node.closest('[inert]')&&
+    node.getClientRects().length&&getComputedStyle(node).visibility==='visible');
+ if(!stops.length)return false;
+ const first=stops[0],last=stops.at(-1),active=document.activeElement;
+ if(menu.contains(active)&&active!==(event.shiftKey?first:last))return false;
+ event.preventDefault();
+ (event.shiftKey?last:first).focus();
+ return true;
+}
 window.addEventListener('keydown',e=>{
   // Native dialog Esc/Space/Enter belong to the active interface, not combat.
   if(rotationDialog.open||el('pauseLeaveDialog').open||touchWeaponPicker.open||keyResetDialog.open)return;
@@ -2237,10 +2251,10 @@ window.addEventListener('keydown',e=>{
     return;
   }
   const pauseKey=pauseControlKeys(bindings).includes(e.code);
-  // Paused buttons retain native keyboard activation and focus movement even
-  // if one of these keys is mapped to an action during combat.
-  if(paused&&e.target instanceof HTMLElement&&e.target.closest('#pauseBadge')&&
-    e.code==='Tab')return;
+  // Keep native movement inside the pause menu; only its boundaries wrap
+  // during local play. Tab can never become a combat input here.
+  if(e.code==='Tab'&&paused&&(wrapLocalPauseTab(e)||
+    (e.target instanceof HTMLElement&&e.target.closest('#pauseBadge'))))return;
   if(match&&!resultShown&&(pauseKey||(!paused&&(Object.values(bindings).includes(e.code)||fireKey(e.code)))))e.preventDefault();
   if(e.repeat&&(pauseKey||e.code===bindings.useItem||e.code===bindings.ability||
     Object.keys(bindings).some(action=>(action.startsWith('item')||action==='camera')&&bindings[action]===e.code)))return;
