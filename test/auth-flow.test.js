@@ -14,6 +14,8 @@ test('bad password, unverified email and rate limits have actionable localized m
 test('new registration validates email, password strength and matching confirmation',()=>{
  assert.deepEqual(validateRegistration(' test@example.com ','abcdefgh','abcdefgh'),{email:'test@example.com',password:'abcdefgh'});
  assert.throws(()=>validateRegistration('invalid','abcdefgh','abcdefgh'),/電子郵件/);
- assert.throws(()=>validateRegistration('test@example.com','123456','123456'),/8 個/);
+ assert.deepEqual(validateRegistration('test@example.com','1','1'),{email:'test@example.com',password:'1'});
+ assert.throws(()=>validateRegistration('test@example.com','',''),/請輸入密碼/);
+ assert.match(authErrorMessage({code:'weak_password',message:'Password should be at least 6 characters.'},'signup'),/6 個/);
  assert.throws(()=>validateRegistration('test@example.com','abcdefgh','abcdefgh0'),/不一致/);
 });

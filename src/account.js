@@ -7,7 +7,7 @@ import {TANKS,WEAPONS,ITEMS} from './simulation.js';
 import {equipmentIcon} from './equipment-icon.js';
 import {GUEST_ITEMS,GUEST_WEAPONS,movePracticeItem,readPracticeGear,savePracticeGear} from './guest-gear.js';
 import {readGuestVehicle,saveGuestVehicle} from './guest-vehicle.js';
-import {parseRecoveryCallback,validateRecoveryPasswords} from './auth-recovery.js';
+import {parseRecoveryCallback,validateRecoveryPasswords,requestRecoveryCode,verifyRecoveryCode} from './auth-recovery.js';
 import {authErrorMessage,validateRegistration,isAlreadyRegistered} from './auth-flow.js';
 import {createSessionTokenProvider,createSharedTokenProvider} from './session-refresh.js';
 import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
@@ -248,12 +248,12 @@ function setAuthMode(mode,{keepStatus=false}={}){
  const confirmInput=confirm.querySelector('input');
  confirmInput.required=signup;confirmInput.disabled=!signup;
  const pass=form.elements.password;
- pass.minLength=signup?8:6;
+ pass.minLength=1;
  pass.autocomplete=signup?'new-password':'current-password';
  $('#xtankAuthTitle').textContent=signup?'建立帳號':'登入';
  $('#xtankAuthSubmit').textContent=signup?'註冊並建立帳號':'登入';
  $('#xtankAuthSubmit').value=signup?'signup':'login';
- $('#xtankAuthHint').textContent=signup?'請使用尚未註冊的電子郵件，密碼至少 8 個字元。':'已有帳號請直接登入；不需要重新註冊。';
+ $('#xtankAuthHint').textContent=signup?'請使用尚未註冊的電子郵件。':'已有帳號請直接登入；不需要重新註冊。';
  $('#xtankAuthModeLogin').classList.toggle('active',!signup);
  $('#xtankAuthModeSignup').classList.toggle('active',signup);
  $('#xtankAuthModeLogin').setAttribute('aria-selected',String(!signup));
@@ -271,8 +271,8 @@ function authView(){
  <p id="xtankAuthHint" class="xtank-auth-hint">已有帳號請直接登入；不需要重新註冊。</p>
  <form id="xtankAuthForm">
  <label>電子郵件<input type="email" name="email" autocomplete="email" required placeholder="player@example.com"></label>
- <label>密碼<input type="password" name="password" autocomplete="current-password" minlength="6" required></label>
- <label id="xtankSignupConfirm" hidden>確認密碼<input type="password" name="confirmation" autocomplete="new-password" minlength="8" disabled></label>
+ <label>密碼<input type="password" name="password" autocomplete="current-password" minlength="1" required></label>
+ <label id="xtankSignupConfirm" hidden>確認密碼<input type="password" name="confirmation" autocomplete="new-password" minlength="1" disabled></label>
  <button id="xtankAuthSubmit" type="submit" name="mode" value="login">登入</button>
  </form>
  <button type="button" id="xtankRecoverPassword">忘記密碼</button>
@@ -302,11 +302,11 @@ function authView(){
  }));
  $('#xtankRecoverPassword').addEventListener('click',()=>run(async()=>{
   const email=$('#xtankAuthForm input[name=email]').value.trim();
-  if(!email||!email.includes('@'))throw Error('請先輸入電子郵件');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('請先輸入有效的電子郵件');
   try{
-   await rest('/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{body:{email}});
+   await requestRecoveryCode(rest,email,location.origin+location.pathname);
   }catch(error){error.userFacingMessage=authErrorMessage(error,'recover');throw error;}
-  msg('如果帳號存在，密碼重設郵件已寄出；請檢查收件匣與垃圾郵件。');
+  recovery={email};draw();msg('如果帳號存在，重設密碼郵件已寄出；請檢查收件匣與垃圾郵件。');
  }));
  $('#xtankAuthForm').addEventListener('submit',e=>{
   e.preventDefault();
@@ -362,7 +362,7 @@ function panel(){
  匿名帳號一旦登出或遺失裝置資料，尚未綁定的進度無法找回。</p>
  <form id="xtankLinkAnonymousEmail"><label>電子郵件<input type="email" name="email" required autocomplete="email"></label>
  <button type="submit">寄送信箱綁定驗證信</button></form>
- <form id="xtankFinishAnonymousUpgrade"><label>設定正式密碼（完成信箱驗證後）<input type="password" name="password" minlength="8" required></label>
+ <form id="xtankFinishAnonymousUpgrade"><label>設定正式密碼（完成信箱驗證後）<input type="password" name="password" minlength="1" required></label>
  <button type="submit">完成升級並保留原玩家 ID</button></form>`;
  if(tab==='home')return `<h2>玩家總覽</h2><dl class="xtank-stats">${Object.entries({坦克等級:activeVehicle?.level||1,坦克經驗:activeVehicle?.total_xp||0,剩餘升級點:activeVehicle?.unspent_points||0,已玩場次:dashboard.stats.matches_played,勝場:dashboard.stats.wins,擊殺:dashboard.stats.kills}).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
  <p>此處資料會永久保存至 Supabase；單機與玩家自架 LAN 不發放官方獎勵。</p>`;
@@ -426,13 +426,35 @@ function panel(){
  </select></label>
  <p>登入時自動載入雲端畫質與快捷鍵設定。修改鍵位後會保存到帳號；高對比仍為本機設定。</p>
  <button type="submit">儲存設定</button></form>
- <form id="xtankChangePassword"><label>新密碼（至少 8 字）<input name="password" type="password" required minlength="8" autocomplete="new-password"></label><button type="submit">變更密碼</button></form>`;
+ <form id="xtankChangePassword"><label>新密碼<input name="password" type="password" required minlength="1" autocomplete="new-password"></label><button type="submit">變更密碼</button></form>`;
  return '';
 }
 function recoveryView(){
- content.innerHTML='<div class="xtank-auth"><h2>設定新密碼</h2><p>提交成功前不會變更原本密碼。</p><form id="xtankRecoveryForm"><label>新密碼<input name="password" type="password" autocomplete="new-password" minlength="8" required></label><label>確認新密碼<input name="confirmation" type="password" autocomplete="new-password" minlength="8" required></label><button type="submit">更新密碼</button></form><button type="button" id="xtankCancelRecovery">取消並返回登入</button></div>';
+ if(recovery.email&&!recovery.token){
+  content.innerHTML='<div class="xtank-auth"><h2>忘記密碼</h2><p>請檢查 '+escaped(recovery.email)+' 的重設郵件，輸入驗證碼；若收到舊版重設連結，也可使用原連結。</p><form id="xtankRecoveryCodeForm"><label>電子郵件驗證碼<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button type="submit">驗證</button></form><button type="button" id="xtankResendRecovery">重新寄送</button><button type="button" id="xtankCancelRecovery">返回登入</button></div>';
+  $('#xtankCancelRecovery').onclick=()=>{if(busy)return;recovery=null;tab='home';draw();msg('');};
+  $('#xtankResendRecovery').onclick=()=>run(async()=>{
+   try{await requestRecoveryCode(rest,recovery.email,location.origin+location.pathname);}
+   catch(error){error.userFacingMessage=authErrorMessage(error,'recover');throw error;}
+   msg('如果帳號存在，重設密碼郵件已重新寄出。請使用最新的驗證碼。');
+  });
+  $('#xtankRecoveryCodeForm').addEventListener('submit',event=>{
+   event.preventDefault();
+   const code=event.currentTarget.elements.code.value;
+   run(async()=>{
+    const current=recovery;
+    try{
+     const token=await verifyRecoveryCode(rest,current.email,code);
+     if(recovery!==current)return;
+     recovery={token};draw();msg('驗證成功，請設定新密碼。');
+    }catch(error){error.userFacingMessage=authErrorMessage(error,'recover');throw error;}
+   });
+  });
+  return;
+ }
+ content.innerHTML='<div class="xtank-auth"><h2>設定新密碼</h2><p>提交成功前不會變更原本密碼。</p><form id="xtankRecoveryForm"><label>新密碼<input name="password" type="password" autocomplete="new-password" minlength="1" required></label><label>確認新密碼<input name="confirmation" type="password" autocomplete="new-password" minlength="1" required></label><button type="submit">更新密碼</button></form><button type="button" id="xtankCancelRecovery">取消並返回登入</button></div>';
  if(recovery.error){msg(recovery.error);$('#xtankRecoveryForm').hidden=true;}
- $('#xtankCancelRecovery').onclick=()=>{recovery=null;draw();msg('已取消密碼重設。');};
+ $('#xtankCancelRecovery').onclick=()=>{if(busy)return;recovery=null;tab='home';draw();msg('已取消密碼重設。');};
  $('#xtankRecoveryForm').addEventListener('submit',event=>{
   event.preventDefault();
   const form=event.currentTarget;
@@ -440,7 +462,8 @@ function recoveryView(){
    const token=recovery?.token;
    if(!token)throw Error('重設連結無效，請重新寄信');
    const password=validateRecoveryPasswords(form.elements.password.value,form.elements.confirmation.value);
-   await rest('/auth/v1/user',{method:'PUT',token,body:{password}});
+   try{await rest('/auth/v1/user',{method:'PUT',token,body:{password}});}
+   catch(error){error.userFacingMessage=authErrorMessage(error,'recover');throw error;}
    recovery=null;saveSession(null);dashboard=null;catalog=null;draw();msg('密碼已更新，請用新密碼登入。');
   });
  });

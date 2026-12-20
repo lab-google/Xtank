@@ -9,7 +9,20 @@ export function parseRecoveryCallback(hash){
  return {token};
 }
 export function validateRecoveryPasswords(password,confirmation){
- if(typeof password!=='string'||password.length<8)throw Error('新密碼至少 8 字');
+ if(typeof password!=='string'||password.length===0)throw Error('請輸入新密碼。');
  if(password!==confirmation)throw Error('兩次輸入的密碼不一致');
  return password;
+}
+
+export function validateRecoveryCode(code){
+ if(typeof code!=='string'||!/^\d{6}$/.test(code))throw Error('請輸入 6 位數驗證碼。');
+ return code;
+}
+export async function requestRecoveryCode(rest,email,redirect){
+ return rest('/auth/v1/recover?redirect_to='+encodeURIComponent(redirect),{body:{email}});
+}
+export async function verifyRecoveryCode(rest,email,code){
+ const data=await rest('/auth/v1/verify',{body:{email,token:validateRecoveryCode(code),type:'recovery'}});
+ if(!data?.access_token||typeof data.access_token!=='string')throw Error('未取得有效驗證資料，請重新寄送。');
+ return data.access_token;
 }
