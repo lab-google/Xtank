@@ -555,3 +555,15 @@
 /* Keep the compact ability label on two lines in landscape. */
 #touchAbilityName,#touchAbilityState{display:block;line-height:1.1}
 #touchAbilityState{margin-top:2px;font-size:9px}
+
+/* Link the existing armor gauge to skill use without occupying more HUD space. */
+#hud #hudAbilityMeterTag{white-space:nowrap}
+#hud #hudSkillEnergy:is([data-skill-energy="draining"],[data-skill-energy="low"]) #hpBar{
+ background:repeating-linear-gradient(135deg,#fed676 0 4px,#be7726 4px 7px)!important
+}
+#hud #hudSkillEnergy[data-skill-energy="draining"] #hudAbilityMeterTag{color:#ffe39e}
+#hud #hudSkillEnergy:is([data-skill-energy="low"],[data-skill-energy="depleted"]) #hudAbilityMeterTag{color:#ffd0ba}
+#hud #hudSkillEnergy:is([data-skill-energy="low"],[data-skill-energy="depleted"]) .meter{
+ box-shadow:inset 0 0 0 1px #f09670;outline:1px solid #f09670;outline-offset:-1px
+}
+#hud #hudSkillEnergy .classic-hud-meter-title{gap:3px}

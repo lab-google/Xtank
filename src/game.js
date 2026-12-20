@@ -10,7 +10,7 @@ import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,
 import {getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
 import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
 import {guestGaragePracticePlan,quickPracticeRules,quickRematchPlan} from './quick-practice.js';
-import {briefTankAbility,describeTankAbility} from './tank-ability-brief.js';
+import {battleSkillEnergy,briefTankAbility,describeBattleSkill} from './tank-ability-brief.js';
 import {TouchLookTracker} from './touch-look.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
 import {isFreshBattleKey,pilotCanAct,pilotRecoveryHud} from './pilot-recovery.js';
@@ -1446,6 +1446,12 @@ function syncRoundClock(label,urgent){
  const message=urgent?'最後 '+ROUND_WARNING_SECONDS+' 秒':'';
  if(notice.textContent!==message)notice.textContent=message;
 }
+const SKILL_ENERGY_UI={
+ ready:{gauge:'能量／裝甲',status:'技能：就緒'},
+ draining:{gauge:'裝甲・技能耗能',status:'技能啟用 · 耗裝甲'},
+ low:{gauge:'裝甲・能量偏低',status:'能量偏低 · 可關閉'},
+ depleted:{gauge:'裝甲・技能停用',status:'能量不足 · 補血可重開'}
+};
 function updateHUD(){
   syncPilotRecovery();
   const p=match?.tanks[0];
@@ -1501,13 +1507,20 @@ function updateHUD(){
   const incomingHit=el('incomingHitNotice');
   const showIncomingHit=p.alive&&!spectating&&!resultShown&&performance.now()<incomingHitUntil;
   if(incomingHit.hidden===showIncomingHit)incomingHit.hidden=!showIncomingHit;
-  const abilityActive=p.alive&&p.abilityTime>0,abilityDepleted=!abilityActive&&p.hp<=1;
-  const abilityDisabled=spectating||paused||!p.alive||abilityDepleted;
+  const energyPhase=battleSkillEnergy(p,!spectating&&!resultShown),energyUi=SKILL_ENERGY_UI[energyPhase];
+  const energyMeter=el('hudSkillEnergy'),meterTag=el('hudAbilityMeterTag'),gauge=energyUi?.gauge??'能量／裝甲';
+  if(energyMeter&&meterTag){
+    if(energyPhase&&energyMeter.dataset.skillEnergy!==energyPhase)energyMeter.dataset.skillEnergy=energyPhase;
+    else if(!energyPhase&&energyMeter.hasAttribute('data-skill-energy'))delete energyMeter.dataset.skillEnergy;
+    if(meterTag.textContent!==gauge)meterTag.textContent=gauge;
+  }
+  const abilityActive=energyPhase==='draining'||energyPhase==='low',abilityDepleted=energyPhase==='depleted';
+  const abilityDisabled=spectating||paused||resultShown||!p.alive||abilityDepleted;
   const abilityKey=displayCode(bindings.ability);
   const abilityBrief=spectating?null:briefTankAbility(TANKS[p.kind]?.ability);
   const abilityName=abilityBrief?.name??'特殊技能';
   const abilityVerb=abilityActive?'關閉':abilityDepleted?'能量不足':'開啟';
-  const guide=el('hudAbilityGuide'),guideText=describeTankAbility(abilityBrief);
+  const guide=el('hudAbilityGuide'),guideText=describeBattleSkill(abilityBrief);
   guide.hidden=!guideText;
   if(guide.textContent!==guideText)guide.textContent=guideText;
   for(const [id,label] of [
@@ -1526,12 +1539,12 @@ function updateHUD(){
     }else if(button.textContent!==label)button.textContent=label;
     if(button.getAttribute('aria-pressed')!==String(abilityActive))button.setAttribute('aria-pressed',String(abilityActive));
   }
-  if(!p.alive)el('statusText').textContent=!spectating&&p.id==='player'?'等待重生':'觀戰中';
-  else if(p.abilityTime>0)el('statusText').textContent='特殊技能啟用中 · 消耗能量';
-  else if(performance.now()<lastHitUntil)el('statusText').textContent=lastHitText;
-  else if(p.stunTime>0)el('statusText').textContent='定身中 '+p.stunTime.toFixed(1)+' 秒';
-  else if(p.slowTime>0)el('statusText').textContent='減速中 '+p.slowTime.toFixed(1)+' 秒';
-  else el('statusText').textContent='技能：'+(p.hp<=1?'能量不足':'就緒');
+  const status=el('statusText');
+  const statusText=!p.alive?!spectating&&p.id==='player'?'等待重生':'觀戰中':spectating?'觀戰中':
+    abilityActive?energyUi.status:performance.now()<lastHitUntil?lastHitText:
+    p.stunTime>0?'定身中 '+p.stunTime.toFixed(1)+' 秒':p.slowTime>0?'減速中 '+p.slowTime.toFixed(1)+' 秒':
+    energyUi?.status??'';
+  if(status.textContent!==statusText)status.textContent=statusText;
   const liveWeaponRows=battleWeaponRows(weaponKeys,p.ammo,officialWeaponAllowlist);
   const weapons=liveWeaponRows.map(({key,index,name,ammo,locked})=>
    '<div class="slot '+(key===p.weapon?'selected':'')+(locked?' locked':'')+'">'+displayCode(bindings['weapon'+(index+1)])+

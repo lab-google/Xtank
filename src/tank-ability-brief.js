@@ -1,6 +1,9 @@
 // Stable ability ids are owned by the vehicle catalog. Garage and combat
 // present the same briefing; the cost is shared with the combat simulation.
 export const ABILITY_ENERGY_PER_SECOND=2;
+export const SKILL_ENERGY_RESERVE=1;
+// Surface a stable low-reserve state, not a time limit or cooldown counter.
+const SKILL_ENERGY_LOW=SKILL_ENERGY_RESERVE+ABILITY_ENERGY_PER_SECOND*5;
 export const TANK_ABILITY_BRIEFS=Object.freeze({
  nitro:Object.freeze({name:'火力增幅',effect:'提高武器傷害'}),
  accel:Object.freeze({name:'加速',effect:'提升移動速度'}),
@@ -9,4 +12,14 @@ export const TANK_ABILITY_BRIEFS=Object.freeze({
  invisible:Object.freeze({name:'隱形',effect:'隱藏於敵方視野及雷達'})
 });
 export const briefTankAbility=id=>Object.hasOwn(TANK_ABILITY_BRIEFS,id)?TANK_ABILITY_BRIEFS[id]:null;
-export const describeTankAbility=brief=>brief?brief.effect+' · 每秒扣 '+ABILITY_ENERGY_PER_SECOND+' 能量':'';
+export const describeTankAbility=brief=>brief?brief.effect+' · 每秒扣 '+ABILITY_ENERGY_PER_SECOND+' 點能量／裝甲':'';
+
+export function battleSkillEnergy(tank,ownsControls){
+ if(!tank?.alive||!ownsControls)return null;
+ if(tank.abilityTime>0)return tank.hp<=SKILL_ENERGY_LOW?'low':'draining';
+ return tank.hp<=SKILL_ENERGY_RESERVE?'depleted':'ready';
+}
+
+export function describeBattleSkill(brief){
+ return brief?brief.effect+' · 裝甲−'+ABILITY_ENERGY_PER_SECOND+'/秒；'+SKILL_ENERGY_RESERVE+'點自動關':'';
+}

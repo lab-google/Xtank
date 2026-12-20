@@ -3,7 +3,7 @@ export {effectiveUpgrade} from './progression.js';
 // Headless, deterministic rules core. All numbers are prototype proposals, not original game data.
 import {planGroundRoute,walkableSegment} from './navigation.js';
 import {flagHomeBase} from './flag-home-base.js';
-import {ABILITY_ENERGY_PER_SECOND} from './tank-ability-brief.js';
+import {ABILITY_ENERGY_PER_SECOND,SKILL_ENERGY_RESERVE} from './tank-ability-brief.js';
 import {itemAvailability} from './item-availability.js';
 import {CLASSIC_MAPS} from './classic-maps.js';
 import {nearbyObstacles} from './obstacle-spatial-index.js';
@@ -462,7 +462,7 @@ export class Game {
   useAbility(t){
     if(!t||!t.alive)return false;
      if(t.abilityTime>0){t.abilityTime=0;t.abilityDrain=0;return true;}
-     if(t.hp<=1)return false;
+     if(t.hp<=SKILL_ENERGY_RESERVE)return false;
     t.abilityTime=1;t.abilityCooldown=0;t.abilityDrain=0;
     this.events.push({type:'ability',id:t.id,x:t.x,z:t.z});return true;
   }
@@ -545,7 +545,7 @@ export class Game {
       if(!t.alive){t.respawn-=dt;if(t.respawn<=0)this.respawnTank(t);continue;}
       // Shield recovery after the last 6s with no damage (prototype).
       if(this.tick-t.lastDamage>6)t.shield=Math.min(t.maxShield,t.shield+4*dt);
-      if(activeAbilityDt>0){t.hp=Math.max(1,t.hp-ABILITY_ENERGY_PER_SECOND*activeAbilityDt);if(t.hp<=1+1e-8){t.hp=1;t.abilityTime=0;t.abilityDrain=0;}}
+      if(activeAbilityDt>0){t.hp=Math.max(SKILL_ENERGY_RESERVE,t.hp-ABILITY_ENERGY_PER_SECOND*activeAbilityDt);if(t.hp<=SKILL_ENERGY_RESERVE+1e-8){t.hp=SKILL_ENERGY_RESERVE;t.abilityTime=0;t.abilityDrain=0;}}
       if(this.humanIds?this.humanIds.has(t.id):t.id==='player'){
         const cmd=this.humanIds ? inputsById[t.id]||{} : input;
         if(t.stunTime<=0)this.move(t,cmd.dx||0,cmd.dz||0,dt);else {t.vx=0;t.vz=0;}
