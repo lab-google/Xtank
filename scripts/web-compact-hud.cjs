@@ -80,14 +80,23 @@ async function run(){
         await page.locator('#touchCameraButton').tap();
         await page.waitForFunction(()=>window.xtankDiagnostics().view.mode===2);
         const forward=page.getByRole('button',{name:'前進'});
-        const box=await forward.boundingBox(),point={x:box.x+box.width/2,y:box.y+box.height/2};
+        const center=rect=>({x:rect.x+rect.width/2,y:rect.y+rect.height/2});
+        const point=center(await forward.boundingBox());
+        const left=center(await page.getByRole('button',{name:'左移'}).boundingBox());
         const initial=await page.evaluate(()=>{const p=window.xtankDiagnostics().match.tanks[0];return {x:p.x,z:p.z};});
         const touch=await page.context().newCDPSession(page);
         await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
-        try{await page.waitForFunction(({x,z})=>{const p=window.xtankDiagnostics().match.tanks[0];return Math.hypot(p.x-x,p.z-z)>.2;},initial,{timeout:20000});}
+        try{
+          await page.waitForFunction(({x,z})=>{const p=window.xtankDiagnostics().match.tanks[0];return Math.hypot(p.x-x,p.z-z)>.2;},initial,{timeout:20000});
+          await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[left]});
+          await page.waitForFunction(()=>document.querySelector('.touch-pad button.pressed')?.dataset.touch==='left');
+          assert.equal(await page.locator('.touch-pad button.pressed').count(),1);
+          await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x,y:left.y}]});
+          await page.waitForFunction(()=>!document.querySelector('.touch-pad button.pressed'));
+        }
         finally{await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
         assert.deepEqual(errors,[]);
-        console.log('PASS',width+'×'+height,'HP/shield clear; all 12 controls in bounds; aim, equipment selection, camera and accessible Forward work');
+        console.log('PASS',width+'×'+height,'HP/shield clear; all 12 controls in bounds; aim, equipment selection, camera, Forward and no-lift direction slide work');
       }finally{await page.close();}
     }
   }finally{if(browser)await browser.close();server.kill('SIGTERM');}

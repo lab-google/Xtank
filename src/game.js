@@ -663,6 +663,10 @@ const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includ
 const touchFirePointers=new Set();
 const touchMovePointers=createPointerHolds();
 const movementActions=new Set(['forward','backward','left','right']);
+const touchMovementButtons=[...document.querySelectorAll('#touchControls .touch-pad [data-touch]')];
+const syncTouchMovementButtons=()=>{
+ for(const button of touchMovementButtons)button.classList.toggle('pressed',touchMovePointers.has(button.dataset.touch));
+};
 const movementHeld=action=>keyboard.has(bindings[action])||touchMovePointers.has(action);
 // Each device owns its own held state. An up/cancel from another device
 // must not stop a trigger that is still physically held.
@@ -2330,17 +2334,23 @@ for(const button of document.querySelectorAll('[data-touch]')){
    if(!touchFirePointers.size)button.classList.remove('pressed');
    return;
   }
-  if(movementActions.has(action)){
-   touchMovePointers.release(action,event.pointerId);
-   button.classList.toggle('pressed',touchMovePointers.has(action));
-  }
+  if(touchMovePointers.release(action,event.pointerId))syncTouchMovementButtons();
  };
  button.addEventListener('pointerdown',event=>{
   if(!combatInputReady())return;
   event.preventDefault();button.setPointerCapture?.(event.pointerId);
-  button.classList.add('pressed');
-  if(movementActions.has(action))touchMovePointers.press(action,event.pointerId);
-  if(action==='fire'){touchFirePointers.add(event.pointerId);fireQueued=true;}
+  if(movementActions.has(action)){
+   touchMovePointers.press(action,event.pointerId);syncTouchMovementButtons();
+  }
+  if(action==='fire'){button.classList.add('pressed');touchFirePointers.add(event.pointerId);fireQueued=true;}
+ });
+ if(movementActions.has(action))button.addEventListener('pointermove',event=>{
+  if(event.pointerType!=='touch'||!combatInputReady())return;
+  // Keep capture for cleanup, but follow the actual button under this finger.
+  // Crossing empty space releases movement without surrendering the contact.
+  const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest('.touch-pad button[data-touch]:enabled');
+  const direction=touchMovementButtons.includes(hit)?hit.dataset.touch:null;
+  if(touchMovePointers.move(action,event.pointerId,direction))syncTouchMovementButtons();
  });
  button.addEventListener('pointerup',release);
  button.addEventListener('pointercancel',release);

@@ -56,9 +56,15 @@ export function createToggleLatch(){
 export function createPointerHolds(){
  const byPointer=new Map();
  return {
-  press(action,id){byPointer.set(id,action);},
-  release(action,id){if(byPointer.get(id)===action)byPointer.delete(id);},
-  has(action){for(const held of byPointer.values())if(held===action)return true;return false;},
+  press(action,id){byPointer.set(id,{owner:action,action});},
+  move(owner,id,action){
+   const held=byPointer.get(id);
+   if(!held||held.owner!==owner||held.action===action)return false;
+   held.action=action; // null means the contact is still captured, but no direction is pressed.
+   return true;
+  },
+  release(owner,id){return byPointer.get(id)?.owner===owner&&byPointer.delete(id);},
+  has(action){for(const held of byPointer.values())if(held.action===action)return true;return false;},
   clear(){byPointer.clear();}
  };
 }

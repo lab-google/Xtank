@@ -42,6 +42,23 @@ test('reset drops all movement pointers and stale releases cannot affect their s
  t.release('left',1);assert.equal(t.has('left'),false);
 });
 
+test('a captured movement contact can slide, coast in neutral, then re-enter without acquiring another owner',()=>{
+ const held=createPointerHolds();
+ held.press('forward',11);held.press('forward',12);
+ assert.equal(held.move('forward',11,'left'),true);
+ assert.equal(held.move('forward',11,'left'),false);
+ assert.equal(held.has('left'),true);assert.equal(held.has('forward'),true);
+ assert.equal(held.move('left',11,'right'),false); // the element under the finger is not its capture owner
+ assert.equal(held.release('left',11),false);
+ assert.equal(held.move('forward',11,null),true);
+ assert.equal(held.has('left'),false);assert.equal(held.has('forward'),true);
+ assert.equal(held.move('forward',11,'right'),true);
+ assert.equal(held.has('right'),true);
+ assert.equal(held.release('forward',11),true);
+ assert.equal(held.has('right'),false);assert.equal(held.has('forward'),true);
+ held.clear();assert.equal(held.move('forward',12,'left'),false);assert.equal(held.has('left'),false);
+});
+
 test('player-facing guide shows actual keyboard, camera and zoom mappings, never stale defaults',()=>{
  let changed=assignBinding(DEFAULT_BINDINGS,'camera','KeyO');
  changed=assignBinding(changed,'pause','KeyI');
