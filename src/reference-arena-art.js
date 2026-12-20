@@ -39,29 +39,90 @@ export function createReferenceBackdrop(mapId,width,depth){
  const sky=new THREE.Mesh(new THREE.SphereGeometry(Math.max(width,depth)*1.65,32,16),
   new THREE.MeshBasicMaterial({map:railwaySkyTexture(),side:THREE.BackSide,depthWrite:false,fog:false,toneMapped:false}));
  sky.position.set(width/2,0,depth/2);sky.renderOrder=-100;g.add(sky);
- // Continuous stratified rock walls replace the repeated boulder silhouettes.
- // Everything is outside the collision rectangle, with no invisible obstacles.
+ // One connected exterior rock ring, kept in the same four cullable
+ // draw sectors. The toe remains outside the actual battle rectangle.
  const stone=applyMapFinish(new THREE.MeshStandardMaterial({color:0x72776f,roughness:.94,vertexColors:true,side:THREE.DoubleSide}),'gravel',{repeatX:7,repeatY:3,bump:.16});
- for(let side=0;side<4;side++){
-  const span=side%2?depth:width,cols=144,rows=12,pos=[],uv=[],colors=[],idx=[];
-  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-   const u=i/cols,v=j/rows,t=u*span;
-   const height=24+7*Math.sin(u*13+side)+4.2*Math.sin(u*31+side*1.7)+2.8*Math.cos(u*79);
-   const strata=Math.sin(u*68+v*16+Math.sin(u*9)*2)*2.3+Math.sin(u*173-v*31)*1.15;
-   const out=2+v*18+Math.max(0,strata)*v,along=t+(j%2?.15:0);
-   const y=-.2+height*v+strata*Math.sin(v*Math.PI)*.72;
-   pos.push(side===1?width+out:side===3?-out:along,y,side===0?-out:side===2?depth+out:along);
-   uv.push(u*3,v);const tint=.61+.20*Math.sin(u*29+v*15)+.14*Math.cos(u*113-v*25)+.09*Math.sin(u*61-v*9);
-   colors.push(tint,tint,tint*1.04);
+ const sectors=railwayRockSectors(width,depth);
+ sectors.forEach((geo,side)=>{
+  const wall=new THREE.Mesh(geo,stone);wall.name='railway-continuous-rock-wall-'+side;wall.receiveShadow=true;g.add(wall);
+ });
+ g.userData.surround={sideSpans:sectors.length,corners:sectors.length,closed:true,collidable:false};
+ return g;
+}
+
+const ROCK_ROWS=12,ROCK_COLS=144,CORNER_COLUMNS=8;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smoothstep=x=>{const a=Math.min(1,Math.max(0,x));return a*a*(3-2*a);};
+function rockSideSample(side,u,v){
+ // Keep each face's original silhouette, strata and stone palette.
+ if(side>=2)u=1-u;
+ const height=24+7*Math.sin(u*13+side)+4.2*Math.sin(u*31+side*1.7)+2.8*Math.cos(u*79);
+ const strata=Math.sin(u*68+v*16+Math.sin(u*9)*2)*2.3+Math.sin(u*173-v*31)*1.15;
+ const out=2+v*18+Math.max(0,strata)*v;
+ const y=-.2+height*v+strata*Math.sin(v*Math.PI)*.72;
+ const tint=.61+.20*Math.sin(u*29+v*15)+.14*Math.cos(u*113-v*25)+.09*Math.sin(u*61-v*9);
+ return [.13+(out-.13)*smoothstep(v/.14),y,tint];
+}
+function railwayRockSectors(width,depth){
+ const corners=[[0,0],[width,0],[width,depth],[0,depth]];
+ const circumference=4*ROCK_COLS, pos=[],colors=[],indices=[];
+ for(let row=0;row<=ROCK_ROWS;row++)for(let i=0;i<circumference;i++){
+  const side=Math.floor(i/ROCK_COLS),col=i%ROCK_COLS,v=row/ROCK_ROWS;
+  const straight=(col-CORNER_COLUMNS)/(ROCK_COLS-2*CORNER_COLUMNS);
+  let x,z,angle=side*Math.PI/2-Math.PI/2,out,y,tint;
+  if(straight>=0&&straight<1){
+   const [a,b]=corners[side],[c,d]=corners[(side+1)%4];
+   x=lerp(a,c,straight);z=lerp(b,d,straight);
+   [out,y,tint]=rockSideSample(side,straight,v);
+  }else{
+   // Each corner arc is split across two sectors, with the same profile
+   // and coordinate samples on their boundary rather than independent ends.
+   const beginning=straight<0,corner=beginning?side:(side+1)%4;
+   const q=beginning?.5+col/(2*CORNER_COLUMNS):(col-(ROCK_COLS-CORNER_COLUMNS))/(2*CORNER_COLUMNS);
+   [x,z]=corners[corner];
+   angle=(corner-1+q)*Math.PI/2-Math.PI/2;
+   const a=rockSideSample((corner+3)%4,1,v),b=rockSideSample(corner,0,v);
+   [out,y,tint]=a.map((value,j)=>lerp(value,b[j],smoothstep(q)));
   }
-  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-   const a=j*(cols+1)+i,b=a+cols+1;idx.push(a,b,a+1,a+1,b,b+1);
+  pos.push(x+Math.cos(angle)*out,y,z+Math.sin(angle)*out);
+  colors.push(tint,tint,tint*1.04);
+ }
+ for(let row=0;row<ROCK_ROWS;row++)for(let i=0;i<circumference;i++){
+  const a=row*circumference+i,b=a+circumference;
+  const c=row*circumference+(i+1)%circumference,d=c+circumference;
+  indices.push(a,b,c,c,b,d);
+ }
+ // Compute normals on the periodic surface. The four spatial batches
+ // and the repeated UV wrap then get the same position/normal/color at
+ // each shared boundary, without smoothing a disconnected decorative patch.
+ const ring=new THREE.BufferGeometry();
+ ring.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ ring.setIndex(indices);ring.computeVertexNormals();
+ const normals=ring.getAttribute('normal').array;
+ const sectors=[];
+ for(let side=0;side<4;side++){
+  const xyz=[],normal=[],uv=[],color=[],idx=[],stride=ROCK_COLS+1;
+  for(let row=0;row<=ROCK_ROWS;row++)for(let col=0;col<=ROCK_COLS;col++){
+   const i=(side*ROCK_COLS+col)%circumference,j=3*(row*circumference+i);
+   xyz.push(...pos.slice(j,j+3));normal.push(...normals.slice(j,j+3));color.push(...colors.slice(j,j+3));
+   const u=col<CORNER_COLUMNS?.10*col/CORNER_COLUMNS:col>ROCK_COLS-CORNER_COLUMNS
+    ?3-.10*(ROCK_COLS-col)/CORNER_COLUMNS:.10+2.80*(col-CORNER_COLUMNS)/(ROCK_COLS-2*CORNER_COLUMNS);
+   uv.push(side*3+u,row/ROCK_ROWS);
+  }
+  for(let row=0;row<ROCK_ROWS;row++)for(let col=0;col<ROCK_COLS;col++){
+   const a=row*stride+col,b=a+stride;idx.push(a,b,a+1,a+1,b,b+1);
   }
   const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(idx);geo.computeVertexNormals();
-  const wall=new THREE.Mesh(geo,stone);wall.name='railway-continuous-rock-wall-'+side;wall.receiveShadow=true;g.add(wall);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx);
+  geo.userData.rockRows=ROCK_ROWS;geo.userData.rockCols=ROCK_COLS;
+  sectors.push(geo);
  }
- return g;
+ ring.dispose();
+ return sectors;
 }
 
 // Seoul needs a readable daylight horizon, not a uniform gray-blue void.

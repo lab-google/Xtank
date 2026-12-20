@@ -2541,6 +2541,7 @@ if(['localhost','127.0.0.1','[::1]'].includes(location.hostname))Object.definePr
 Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.stringify({
  now:performance.now()/1000,gpuRenderer,softwareGPU,frameMs,viewport:{width:innerWidth,height:innerHeight},view:{mode:cameraMode,name:CAMERA_VIEWS[cameraMode].name,yaw:fpsYaw},mapBounds:{width:WIDTH,depth:DEPTH},qualityReduced,graphics:{quality:graphicsQuality,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled,highContrast,arenaProfileReduced},paused,contextLost,orientation:{blocked:rotationBlocked,soloHeld:rotationSoloHeld,inputHeld:rotationInputHeld},controls:{bindings,selectedItem,selectedWeapon,aimSensitivity},online:!!online,networkSlot,networkRoomId,
  circuitSurface:match?.mapId==='circuit'?levelGroup.getObjectByName('map-surface-circuit')?.userData.fanout:null,
+ railwaySurround:match?.mapId==='railway'?levelGroup.getObjectByName('reference-exterior-railway')?.userData.surround:null,
  match:match?{mode:match.mode,mapId:match.mapId,target:match.target,time:match.time,tick:match.tick,ended:match.ended,
  tanks:match.tanks,projectiles:match.projectiles,scores:match.scores,flag:match.flag,
  smokes:match.smokes,repairFields:match.repairFields}:null,
