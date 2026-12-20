@@ -64,6 +64,26 @@ test('railway sleepers and rails have distinct physical surface layers',()=>{
   assert.ok(layers.get('rail')>layers.get('sleeper')&&layers.get('sleeper')>layers.get('bed'));
  }
 });
+test('Seoul tile courses follow the actual slope on long faces and hips without ring seams',()=>{
+ for(const obstacle of MAPS.seoul.obstacles.filter(hasContinuousRoof)){
+  const roof=createClassicObstacle('seoul',obstacle).getObjectByName('solid-continuous-roof');
+  const rings=continuousRoofRings(obstacle),uv=roof.geometry.getAttribute('uv');
+  for(let face=0;face<4;face++){
+   let prior=0;
+   for(let k=1;k<rings.length;k++){
+    const a=rings[k-1],b=rings[k],at=(k-1)*24+face*6;
+    const rise=b.y-a.y,inward=(face%2===0?b.w-a.w:b.d-a.d)/2;
+    const low=uv.getY(at),high=uv.getY(at+2);
+    assert.ok(Math.abs(low-prior)<1e-6,'course discontinuity');
+    assert.ok(Math.abs(Math.hypot(rise,inward)/(8*(high-low))-.70)<1e-5,'slope course is 0.70 world units');
+    const span=face%2===0?a.d:a.w;
+    assert.ok(Math.abs(span/(8*Math.abs(uv.getX(at+1)-uv.getX(at)))-.60)<1e-6,'across-course spacing is 0.60 world units');
+    prior=high;
+   }
+  }
+ }
+});
+
 test('classic facade inlays have separated depth bands and stay on collision surfaces',()=>{
  for(const id of ['seoul','railway'])for(const o of MAPS[id].obstacles){
   const model=createClassicObstacle(id,o),matrix=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),scale=new THREE.Vector3(),normal=new THREE.Vector3();

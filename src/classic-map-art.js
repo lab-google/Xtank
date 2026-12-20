@@ -25,21 +25,26 @@ function batches(group,entries,palette,roofIndex=-1,flat=false){
   inst.castShadow=false;inst.receiveShadow=true;inst.computeBoundingBox();inst.computeBoundingSphere();group.add(inst);
  });
 }
+// The atlas has eight tile channels and courses per repeat. Keep the
+// pitch in world space (0.60 across, 0.70 up the slope), not screen height.
+const palaceTileAcross=4.8,palaceTileSlope=5.6;
 // The solid roof uses exactly the same cross-sections as projectile collision.
 export function createContinuousRoofGeometry(o){
- const rings=continuousRoofRings(o),pos=[],uv=[];
+ const rings=continuousRoofRings(o),pos=[],uv=[],sideV=[0,0,0,0];
  const corners=r=>[[-r.w/2,r.y,-r.d/2],[-r.w/2,r.y,r.d/2],[r.w/2,r.y,r.d/2],[r.w/2,r.y,-r.d/2]];
  const tri=(points,tex)=>{for(let i=0;i<3;i++){pos.push(...points[i]);uv.push(...tex[i]);}};
- let v=0;
  for(let k=1;k<rings.length;k++){
   const a=corners(rings[k-1]),b=corners(rings[k]);
   for(let i=0;i<4;i++){
-   const j=(i+1)%4;
-   // World-space tile course scale is continuous between rings.
-   const u=(p)=>((i%2===0?p[2]:p[0])/3);
-   const va=(p)=>[u(p),p[1]/1.8];
-   tri([a[i],a[j],b[j]],[va(a[i]),va(a[j]),va(b[j])]);
-   tri([a[i],b[j],b[i]],[va(a[i]),va(b[j]),va(b[i])]);
+   const j=(i+1)%4,across=i%2===0?2:0,normal=2-across;
+   // Unfold the sloped face perpendicular to its eave. Measuring only y
+   // squeezes the courses on the steeper hips and breaks their visual rhythm.
+   const lowV=sideV[i];
+   const highV=lowV+Math.hypot(b[i][1]-a[i][1],b[i][normal]-a[i][normal])/palaceTileSlope;
+   sideV[i]=highV;
+   const at=(p,v)=>[p[across]/palaceTileAcross,v];
+   tri([a[i],a[j],b[j]],[at(a[i],lowV),at(a[j],lowV),at(b[j],highV)]);
+   tri([a[i],b[j],b[i]],[at(a[i],lowV),at(b[j],highV),at(b[i],highV)]);
   }
  }
  const top=corners(rings.at(-1)),bottom=corners(rings[0]);
@@ -157,7 +162,9 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
  if(continuous){
   const roofMesh=mesh(g,createContinuousRoofGeometry(o),top,0,0,0);
   roofMesh.name='solid-continuous-roof';roofMesh.userData.continuousRoof=true;
-  // Texture repeats are already expressed in world-space roof UVs.
+  // Glazed grey-blue tiles keep a readable slope above the warm timber.
+  // The existing atlas, normal relief, geometry and lighting are unchanged.
+  top.color.setHex(0x4b5e65);
   top.map.repeat.set(1,1);top.bumpMap.repeat.set(1,1);
  }
  function face(axis,sign,offset,y,ww,hh,material,layer=0){
