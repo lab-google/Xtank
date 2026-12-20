@@ -932,7 +932,7 @@ function start({quickPractice=false,quickPlan=null}={}){
       minutes:el('roomMinutes').value,flagTarget:el('roomFlagTarget').value,killTarget:el('roomKillTarget').value,
       teamCount:el('roomTeamCount').value,ruleClass:el('ruleClass').value,
       ...(quickPractice?readQuickPractice():{})};
-    const selectedTank=quickPlan?.selectedTank??el('tankSelect').value;
+    const selectedTank=quickPlan?.selectedTank??(!vehicle?local?.tankKind:null)??el('tankSelect').value;
     match=new Game({mode:config.mode,selectedTank,mapId:config.mapId,seed:Date.now()>>>0,size:Number(config.capacity),minutes:Number(config.minutes),flagTarget:Number(config.flagTarget),killTarget:Number(config.killTarget),teamCount:Number(config.teamCount),teamAssignments:selectedLocalRoomTeams(),botKinds:selectedLocalRoomBots()});
     // Rematch uses the game that just ended, not the hidden room defaults.
     lastQuickPractice=isQuick?{...config,selectedTank}:null;

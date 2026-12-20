@@ -218,7 +218,8 @@ if(!qa){
   const roster=localRoomRoster(settings);resetSwap(mode==='FFA'?[]:roster);
   $('#localRoomSeats').replaceChildren(colors,...roster.map(seat=>{
   const row=document.createElement('div');row.className='local-seat';
-  const name=document.createElement('strong');name.textContent=seat.isHuman?seat.name+'（你） · '+seat.tankKind+'-TANK':seat.name;
+  const name=document.createElement('strong');name.textContent=seat.name;
+  if(seat.isHuman)name.dataset.localPilot='';
   row.append(name);
   if(!seat.isHuman){
    const tankLabel=document.createElement('label');tankLabel.textContent='AI 坦克：';
@@ -242,6 +243,7 @@ if(!qa){
  refreshLocalRoom=()=>{
   const selected=getLocalRoomSettings(localRoom);
   if(!selected)return;
+  $('#localRoomSeats [data-local-pilot]').textContent=selected.playerName+'（你） · '+selected.tankKind+'-TANK';
   const invalid=settingIssue(mode,key=>selected[key])?.message??'';
   showSettingWarning(badSettings,invalid);
   $('#localRoomInfo').textContent=selected.roomName+' · '+(invalid?'調整設定後即可開戰':localRoomSummary({
@@ -278,7 +280,17 @@ if(!qa){
  const sync=()=>{if(syncIdentity()){switchView('battle');create.hidden=true;leaveLocalRoom();}};
  document.addEventListener('xtank-vehicle-entered',sync);
  document.addEventListener('xtank-guest-entered',sync);
- $('#tankSelect').addEventListener('change',()=>{if(window.xtankAccount?.isQaGuest?.())syncIdentity();});
+ $('#tankSelect').addEventListener('change',event=>{
+  if(!window.xtankAccount?.isQaGuest?.())return;
+  syncIdentity();
+  const selected=localRoom.hidden?null:getLocalRoomSettings(localRoom);
+  const kind=event.currentTarget.value;
+  if(!selected||selected.tankKind===kind||!LOCAL_TANK_KINDS.includes(kind))return;
+  // Change only the pilot of this AI room. The existing DOM keeps all AI,
+  // team, color and uncommitted settings selections in place.
+  setLocalRoomSettings(localRoom,{...selected,tankKind:kind});
+  refreshLocalRoom();
+ });
  sync();
 
 }
