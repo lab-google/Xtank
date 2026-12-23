@@ -2,6 +2,9 @@
 // present the same briefing; the cost is shared with the combat simulation.
 export const ABILITY_ENERGY_PER_SECOND=2;
 export const SKILL_ENERGY_RESERVE=1;
+// All vehicles use the same switch and energy rules; compare effects per
+// vehicle but show this shared cost just once, outside the comparison rows.
+export const skillToggleRule=()=>`開啟後每秒消耗 ${ABILITY_ENERGY_PER_SECOND} 點裝甲，可隨時關閉；剩 ${SKILL_ENERGY_RESERVE} 點會自動關閉。`;
 // Surface a stable low-reserve state, not a time limit or cooldown counter.
 const SKILL_ENERGY_LOW=SKILL_ENERGY_RESERVE+ABILITY_ENERGY_PER_SECOND*5;
 export const TANK_ABILITY_BRIEFS=Object.freeze({

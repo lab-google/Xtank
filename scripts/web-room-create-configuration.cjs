@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 (async()=>{
- const width=Number(process.env.XTANK_QA_WIDTH||1366),mobile=width===390||width===844;
+ const width=Number(process.env.XTANK_QA_WIDTH||1366),mobile=width===390||width===667||width===844;
  const base=process.env.XTANK_QA_URL||'http://127.0.0.1:4238/Xtank/';
  const remote=base.startsWith('https://lab-google.github.io/Xtank/');
  assert.ok(remote||/^http:\/\/127\.0\.0\.1:\d+\/Xtank\//.test(base));
@@ -14,7 +14,7 @@ const {chromium}=require('playwright');
  if(remote&&process.env.HTTPS_PROXY)launch.proxy={server:process.env.HTTPS_PROXY};
  const browser=await chromium.launch(launch);
  try{
-  const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width,height:768},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',
+  const page=await browser.newPage({viewport:mobile?{width:width===667?667:844,height:width===667?375:390}:{width,height:768},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',
    ignoreHTTPSErrors:remote&&!!process.env.HTTPS_PROXY});
   page.setDefaultTimeout(45000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -30,12 +30,22 @@ const {chromium}=require('playwright');
   assert.equal(await mode.isVisible(),!old);
   assert.equal(await map.isVisible(),!old);
   if(!old){
-   // A mode change within the form updates the same lobby state governing fields.
+   // A mode change updates the room fields without overwriting Quick Play.
    await mode.selectOption('FLAG_HOLD');
    await flag.fill('1');
    await map.selectOption('chess');
-   assert.equal(await page.locator('[data-mode="FLAG_HOLD"]').getAttribute('aria-pressed'),'true');
-   assert.equal(await page.locator('#mapSelect').inputValue(),'chess');
+   assert.equal(await page.locator('[data-mode="TDM"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('#mapSelect').inputValue(),'desk');
+   assert.ok(await page.locator('#lobbyQuickStart').isHidden());
+   assert.match(await page.locator('#lobbyCreateMap #mapPreviewTitle').textContent(),/棋盤戰場/);
+   await create.getByRole('button',{name:'返回',exact:true}).click();
+   assert.ok(await page.locator('#lobbyQuickStart').isVisible());
+   assert.match(await page.locator('.lobby-quick #mapPreviewTitle').textContent(),/巨型書桌/);
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.mode),'TDM');
+   await open.click();
+   assert.equal(await mode.inputValue(),'TDM');assert.equal(await map.inputValue(),'desk');
+   await mode.selectOption('FLAG_HOLD');await map.selectOption('chess');
+
    assert.equal(await flag.isVisible(),true);
    assert.equal(await kills.isVisible(),false);
    await mode.selectOption('TDM');assert.equal(await flag.isVisible(),false);assert.equal(await kills.isVisible(),true);
@@ -64,7 +74,24 @@ const {chromium}=require('playwright');
   await create.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'setup-'+width+'.png')});
   await build.click();const draft=page.locator('#localRoomInfo');
   assert.match(await draft.innerText(),old?/團隊人頭數.*30 擊殺/:/棋盤戰場.*奪旗.*先取得 1 旗分/);
-  if(!old)assert.equal(await page.locator('#mapPreviewFlagLegend').isVisible(),true);
+  if(!old){
+   assert.equal(await page.locator('#mapPreviewFlagLegend').isVisible(),true);
+   const original=await draft.innerText();
+   const team=page.locator('.lobby-local-room select[data-local-team]').first();
+   const savedTeam=await team.inputValue(),close=page.locator('#lobbyCreateClose');
+   await open.click();
+   assert.equal(await close.innerText(),'返回原 AI 房間');
+   assert.ok(await page.locator('#lobbyQuickStart').isHidden());
+   await mode.selectOption('FLAG_HOLD');await flag.fill('21');await map.selectOption('desk');
+   await build.click();
+   assert.ok(await create.isVisible());
+   assert.match(await page.locator('#lobbyCreateWarning').innerText(),/1–20/);
+   await close.click();
+   await page.locator('.lobby-local-room').waitFor({state:'visible'});
+   assert.equal(await draft.innerText(),original);
+   assert.equal(await team.inputValue(),savedTeam);
+   assert.match(await page.locator('#mapPreviewTitle').innerText(),/棋盤戰場/);
+  }
   await page.locator('#startButton').click();
   await page.waitForFunction(()=>window.xtankDiagnostics()?.match?.tick>.35);
   const observe=()=>page.evaluate(()=>{

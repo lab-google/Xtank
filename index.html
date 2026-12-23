@@ -31,12 +31,19 @@
         <span id="hudWeaponName" class="classic-hud-name">武器</span>
       </div>
       <div class="classic-hud-wing classic-hud-right" aria-label="道具及護盾儀表">
-        <div class="classic-hud-health"><div class="classic-hud-meter-title"><span>護盾</span><strong id="shieldText">65/65</strong></div><div class="meter"><div id="shieldBar" class="fill shield"></div></div></div>
+        <div class="classic-hud-health"><div class="classic-hud-meter-title classic-shield-title"><span>護盾</span><small id="hudShieldRecharge" hidden></small><strong id="shieldText">65/65</strong></div><div class="meter"><div id="shieldBar" class="fill shield"></div></div></div>
         <div class="classic-hud-icon"><span id="hudItemIcon"></span><strong id="hudItemCount">—</strong></div>
         <span class="classic-hud-name"><span id="hudItemName">道具</span><small id="hudItemStatus" hidden></small></span>
       </div>
-      <div class="stats" role="status"><div class="hud-status-copy"><div id="statusText" class="status">就緒</div><small id="hudAbilityGuide" hidden></small><small id="incomingHitNotice" hidden>受到攻擊</small></div><button id="hudAbilityButton" type="button" class="secondary" aria-pressed="false" aria-describedby="hudAbilityGuide" disabled>特殊技能 [E]</button><div id="hudLatency" class="status" aria-label="線上連線延遲"></div><span id="hudCollisionUpgrade" class="status" hidden></span><div><span id="hudExperience" class="status"></span><progress id="hudExperienceBar" value="0" max="100" aria-label="坦克經驗值"></progress></div></div>
+      <div class="stats" role="status"><div class="hud-status-copy"><div id="statusText" class="status">就緒</div><small id="hudAbilityGuide" hidden></small><small id="incomingHitNotice" hidden>受到攻擊</small></div><button id="hudAbilityButton" type="button" class="secondary" aria-pressed="false" aria-describedby="hudAbilityGuide" disabled>特殊技能 [E]</button><div id="hudLatency" class="status" aria-label="線上連線延遲"></div><span id="hudCollisionUpgrade" class="status" hidden></span><div><span id="hudExperience" class="status"></span><progress id="hudExperienceBar" value="0" max="100" aria-label="坦克經驗值"></progress></div>
+        <div id="pilotTimedEffectChips" aria-hidden="true" hidden>
+          <p data-pilot-timed-effect="speed_boost" hidden><strong>加速</strong><span></span><small>秒</small></p>
+          <p data-pilot-timed-effect="radar_ping" hidden><strong>雷達</strong><span></span><small>秒</small></p>
+        </div>
+      </div>
+      <span id="pilotTimedEffectStatus" role="status" aria-live="polite" aria-atomic="true"></span>
       <div class="score" id="scoreText" role="group" aria-label="對戰比分"><div id="scoreEntries" class="score-entries"></div><div class="score-details"><span id="scoreTarget" hidden></span><span id="scoreClock" role="timer"></span></div><span id="clockUrgency" role="status" aria-atomic="true"></span><p id="flagObjectiveHud" role="status" aria-live="polite" aria-atomic="true" hidden><strong></strong><span></span></p></div>
+      <div id="localEliminationFeed" role="log" aria-live="polite" aria-relevant="additions" aria-label="戰場擊毀公告"></div>
       <div class="classic-radar-frame"><canvas id="minimap" width="192" height="144" role="img" aria-label="戰場雷達"></canvas></div>
       <div class="weapons classic-weapon-console"><div class="classic-bank-title">武器 <small>1—7</small></div><div id="weaponList"></div><div class="classic-item-bank-title">選取道具 <small>F1—F7</small></div><div id="itemList" aria-label="道具與冷卻"></div><div class="controls" id="controlHint">WASD 移動 · 空白鍵／左鍵射擊 · 1–7 選武器 · F1–F7 選道具 · Q／右鍵使用道具 · E 技能 · C 視角 · Esc 選單</div></div>
       <div id="touchControls" aria-label="手機觸控控制">
@@ -49,11 +56,11 @@
         <div class="touch-actions">
           <button data-touch="weapon" type="button">切換武器</button>
           <button data-touch="useItem" id="touchUseItem" type="button" aria-describedby="touchItemState">使用道具</button><button data-touch="ability" id="touchAbilityButton" type="button" aria-label="特殊技能" aria-describedby="hudAbilityGuide" aria-pressed="false" disabled><span id="touchAbilityName">特殊技能</span><small id="touchAbilityState">開啟</small></button>
-          <button data-touch="fire" class="touch-fire" type="button">射擊</button>
+          <button data-touch="fire" class="touch-fire" type="button" aria-describedby="touchFireSteerHint">射擊<small id="touchFireSteerHint">滑動轉向</small></button>
           <button data-touch="pause" type="button">暫停</button>
-          <button data-touch="camera" id="touchCameraButton" type="button">視角<small id="touchCameraZoomHint">雙指縮放</small></button>
+          <button data-touch="camera" id="touchCameraButton" type="button"><span id="touchCameraModeLabel">追蹤</span><small id="touchCameraZoomHint">雙指縮放</small></button>
           <button data-touch="nextItem" id="touchItemButton" type="button" aria-describedby="touchItemState"><span id="touchItemName">選道具</span><small id="touchItemState">未裝備</small></button>
-          <button id="touchWeaponPickerOpen" type="button" aria-haspopup="dialog" aria-controls="touchWeaponPicker">武器列表</button>
+          <button id="touchWeaponPickerOpen" type="button" aria-haspopup="dialog" aria-controls="touchWeaponPicker">裝備列表</button>
         </div>
       </div>
     </section>
@@ -77,7 +84,7 @@
           <button id="hubGarageButton" type="button">我的坦克</button>
           <button id="hubEquipmentButton" type="button">裝備背包</button>
           <button id="hubShopButton" type="button">軍需商城</button>
-        <button id="xtankAccountOpen" type="button" class="hub-login">帳號</button><button id="lobbyStatsButton" type="button">戰績查詢</button></nav><div class="lobby-more"><button id="xtankCommunityOpen" class="secondary" type="button">社群</button><button id="xtankQuestsOpen" class="secondary" type="button">任務與獎勵</button><button id="xtankAdminOpen" type="button" hidden>營運管理後台</button></div></aside><section class="lobby-center"><section class="lobby-battle"><div id="lobbyStartupNotice"></div><p id="mobileLandscapeHint" class="mobile-landscape-hint" role="status" hidden>手機對戰請橫拿。直式仍可瀏覽大廳與配裝。</p><div class="lobby-heading"><div><h1>對戰大廳</h1><p>選擇模式與地圖，即可開始 AI 對戰。</p></div><button type="button" id="lobbyCreateToggle" class="lobby-action">建立房間</button></div><details id="lobbyPilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details><section class="lobby-modes"><div class="lobby-modes-title"><h2>選擇對戰模式</h2><span>GAME MODES</span></div><div class="lobby-mode-grid"><button type="button" data-mode="TDM" class="lobby-mode-card"><small>01 / TEAM DEATHMATCH</small><strong>團隊死鬥</strong><p>自由分成 2–8 隊，最多一人一隊；最先達到擊殺數的隊伍獲勝。</p><span>選擇此模式</span></button><button type="button" data-mode="FLAG_HOLD" class="lobby-mode-card"><small>02 / FLAG CONTROL</small><strong>奪旗戰</strong><p>搶下唯一旗幟，帶回己方基地取得一分。</p><span>選擇此模式</span></button></div></section><section class="lobby-quick" aria-label="快速開始 AI 對戰"><div class="lobby-quick-pickers"><label>對戰地圖 <select id="mapSelect">
+        <button id="xtankAccountOpen" type="button" class="hub-login">帳號</button><button id="lobbyStatsButton" type="button">戰績查詢</button></nav><div class="lobby-more"><button id="xtankCommunityOpen" class="secondary" type="button">社群</button><button id="xtankQuestsOpen" class="secondary" type="button">任務與獎勵</button><button id="xtankAdminOpen" type="button" hidden>營運管理後台</button></div></aside><section class="lobby-center"><section class="lobby-battle"><div id="lobbyStartupNotice"></div><p id="mobileLandscapeHint" class="mobile-landscape-hint" role="status" hidden>手機對戰請橫拿。直式仍可瀏覽大廳與配裝。</p><div class="lobby-heading"><div><h1>對戰大廳</h1><p>選擇模式與地圖，即可開始 AI 對戰。</p></div><button type="button" id="lobbyCreateToggle" class="lobby-action">建立房間</button></div><details id="lobbyPilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details><section class="lobby-modes"><div class="lobby-modes-title"><h2>選擇對戰模式</h2><span>GAME MODES</span></div><input id="quickPracticeMode" type="hidden" value="TDM"><div class="lobby-mode-grid"><button type="button" data-mode="TDM" class="lobby-mode-card"><small>01 / TEAM DEATHMATCH</small><strong>團隊死鬥</strong><p>自由分成 2–8 隊，最多一人一隊；最先達到擊殺數的隊伍獲勝。</p><span>選擇此模式</span></button><button type="button" data-mode="FLAG_HOLD" class="lobby-mode-card"><small>02 / FLAG CONTROL</small><strong>奪旗戰</strong><p>搶下唯一旗幟，帶回己方基地取得一分。</p><span>選擇此模式</span></button></div></section><section class="lobby-quick" aria-label="快速開始 AI 對戰"><div class="lobby-quick-pickers"><label>對戰地圖 <select id="mapSelect">
             <option value="desk">巨型書桌</option>
             <option value="chess">棋盤戰場</option>
             <option value="circuit">電路板戰場</option>
@@ -139,7 +146,7 @@
             
             <label id="createRoomPasswordField" hidden>建房密碼（選填） <input id="createRoomPassword" type="password" maxlength="40" autocomplete="off" placeholder="留空建立公開房間"></label>
             <p class="lobby-ai-note" id="lobbyCreateWarning" role="status" hidden></p>
-          </div><p class="lobby-ai-note" id="lobbyAiNote">房間容量 8 人；真人不足時，由 AI 補足空位。</p>
+          </div><div id="lobbyCreateMap"></div><p class="lobby-ai-note" id="lobbyAiNote">房間容量 8 人；真人不足時，由 AI 補足空位。</p>
           <div class="network-buttons">
             <button id="hostServerButton" class="secondary" type="button">在本機開啟 LAN 伺服器</button>
             <button id="makeRoomButton" class="primary" type="button">建立房間</button>
@@ -199,7 +206,7 @@
               <p id="localSwapMessage" role="status"></p>
             </details>
             <details id="localRoomMapPanel" open><summary>戰術地圖：我的出生點與各隊佈陣</summary><div id="localRoomMap"></div></details>
-          </section><div id="localRoomSeats"></div><p class="lobby-ai-note">AI 練習不發放正式戰績或金幣。</p><button id="startButton" class="primary" type="button">開始 AI 對戰</button></section></section><section class="lobby-settings" hidden><h2>遊戲設定</h2><div class="web-audio-display"><label>音量 <input id="masterVolume" type="range" min="0" max="100" value="70"> <span id="volumeValue">70%</span></label><label>瞄準靈敏度 <input id="aimSensitivity" type="range" min="0.1" max="10" step="0.1" value="1"> <span id="aimSensitivityValue">1.0×</span></label><label>滾輪縮放速度 <input id="wheelZoomSensitivity" type="range" min="0.5" max="2" step="0.1" value="1"> <span id="wheelZoomValue">1.0×</span></label><label>遊戲畫面 <select id="gameDisplayMode"><option value="windowed">視窗遊戲</option><option value="fullscreen">全螢幕遊戲</option></select></label><button id="fullscreenMenu" class="secondary" type="button">立即切換全螢幕</button><span id="displayModeStatus" role="status"></span></div><details open class="control-settings">
+          </section><div id="localRoomSeats"></div><p class="lobby-ai-note">AI 練習不發放正式戰績或金幣。</p><button id="startButton" class="primary" type="button">開始 AI 對戰</button></section></section><section class="lobby-settings" hidden><h2>遊戲設定</h2><div class="web-audio-display"><fieldset class="battle-mixer"><legend>聲音</legend><label>總音量 <input id="masterVolume" type="range" min="0" max="100" value="70"> <span id="volumeValue">70%</span></label><label>引擎 <input type="range" id="engineVolume" step="1" min="0" max="100" value="100" aria-label="引擎音量"><span id="engineVolumeValue">100%</span></label><label>事件音效 <input type="range" id="effectsVolume" step="1" min="0" max="100" value="100" aria-label="事件音效音量"><span id="effectsVolumeValue">100%</span></label></fieldset><div class="engine-audio-control"><label for="engineMute"><input id="engineMute" type="checkbox" aria-describedby="engineMuteState">靜音引擎</label><small id="engineMuteState">引擎聲開啟，其他音效不受此設定影響。</small></div><label>瞄準靈敏度 <input id="aimSensitivity" type="range" min="0.1" max="10" step="0.1" value="1"> <span id="aimSensitivityValue">1.0×</span></label><label>滾輪縮放速度 <input id="wheelZoomSensitivity" type="range" min="0.5" max="2" step="0.1" value="1"> <span id="wheelZoomValue">1.0×</span></label><label>遊戲畫面 <select id="gameDisplayMode"><option value="windowed">視窗遊戲</option><option value="fullscreen">全螢幕遊戲</option></select></label><button id="fullscreenMenu" class="secondary" type="button">立即切換全螢幕</button><span id="displayModeStatus" role="status"></span></div><details open class="control-settings">
           <summary>自訂快捷鍵</summary><p class="keybind-help">點選動作右方按鍵後按下新鍵；重複鍵位將交換。Esc 取消設定，左鍵射擊及右鍵使用道具仍可使用。</p>
           <div id="controlsEditor" class="controls-grid"></div>
           <button id="resetControlBindings" class="secondary" type="button">恢復預設鍵位</button>
@@ -264,7 +271,7 @@
           </div>
         </section>
         <p class="web-play-note">登入後選擇坦克。預設原版第三人稱：點擊戰場鎖定滑鼠瞄準；WASD 移動、空白鍵／左鍵射擊、F1–F7 選道具、Q／右鍵使用道具、P／Esc 暫停、C 切換鏡頭。</p>
-        <div class="web-audio-display"><label>音量 <input id="masterVolume" type="range" min="0" max="100" value="70"> <span id="volumeValue">70%</span></label><label>瞄準靈敏度 <input id="aimSensitivity" type="range" min="0.1" max="10" step="0.1" value="1"> <span id="aimSensitivityValue">1.0×</span></label><label>滾輪縮放速度 <input id="wheelZoomSensitivity" type="range" min="0.5" max="2" step="0.1" value="1"> <span id="wheelZoomValue">1.0×</span></label><label>遊戲畫面 <select id="gameDisplayMode"><option value="windowed">視窗遊戲</option><option value="fullscreen">全螢幕遊戲</option></select></label><button id="fullscreenMenu" class="secondary" type="button">立即切換全螢幕</button><span id="displayModeStatus" role="status"></span></div>
+        <div class="web-audio-display"><fieldset class="battle-mixer"><legend>聲音</legend><label>總音量 <input id="masterVolume" type="range" min="0" max="100" value="70"> <span id="volumeValue">70%</span></label><label>引擎 <input type="range" id="engineVolume" step="1" min="0" max="100" value="100" aria-label="引擎音量"><span id="engineVolumeValue">100%</span></label><label>事件音效 <input type="range" id="effectsVolume" step="1" min="0" max="100" value="100" aria-label="事件音效音量"><span id="effectsVolumeValue">100%</span></label></fieldset><div class="engine-audio-control"><label for="engineMute"><input id="engineMute" type="checkbox" aria-describedby="engineMuteState">靜音引擎</label><small id="engineMuteState">引擎聲開啟，其他音效不受此設定影響。</small></div><label>瞄準靈敏度 <input id="aimSensitivity" type="range" min="0.1" max="10" step="0.1" value="1"> <span id="aimSensitivityValue">1.0×</span></label><label>滾輪縮放速度 <input id="wheelZoomSensitivity" type="range" min="0.5" max="2" step="0.1" value="1"> <span id="wheelZoomValue">1.0×</span></label><label>遊戲畫面 <select id="gameDisplayMode"><option value="windowed">視窗遊戲</option><option value="fullscreen">全螢幕遊戲</option></select></label><button id="fullscreenMenu" class="secondary" type="button">立即切換全螢幕</button><span id="displayModeStatus" role="status"></span></div>
         <section class="map-preview" aria-label="目前選取的戰場預覽">
           <strong id="mapPreviewTitle">巨型書桌</strong>
           <canvas id="mapPreview" width="240" height="160" role="img" aria-labelledby="mapPreviewTitle" aria-describedby="mapPreviewSpawnLegend">目前選取地圖的障礙與出生位置預覽</canvas>
@@ -370,7 +377,9 @@
       </template>
     <script>if(["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&new URLSearchParams(location.search).get("qa_guest")==="1"){document.querySelector("#startMenu .panel").replaceChildren(document.getElementById("xtankQaLobby").content.cloneNode(true));}document.getElementById("xtankQaLobby").remove();</script>
     <dialog id="resultMenu" class="overlay" aria-labelledby="resultTitle" hidden>
-      <div class="panel"><p class="eyebrow">MATCH COMPLETE</p><h1 id="resultTitle" tabindex="-1" autofocus>對戰結束</h1>
+      <div class="panel">
+        <div class="result-scroll" role="region" aria-labelledby="resultTitle">
+        <p class="eyebrow">MATCH COMPLETE</p><h1 id="resultTitle" tabindex="-1" autofocus>對戰結束</h1>
         <section id="resultMatchRecap" aria-label="本場對戰" hidden>
           <p id="resultMatchIdentity"></p>
           <dl>
@@ -379,6 +388,7 @@
           </dl>
         </section>
         <div id="resultStats"></div>
+        <p id="resultLastElimination" hidden></p>
         <section id="resultTeamScores" aria-labelledby="resultTeamHeading" hidden>
           <h2 id="resultTeamHeading">隊伍比分名次</h2>
           <p id="resultTeamDetails" hidden></p>
@@ -393,26 +403,46 @@
           <label for="quickRematchTank">再戰用車</label><select id="quickRematchTank" aria-describedby="quickRematchHelp"></select>
           <p id="quickRematchHelp">地圖、隊伍與勝利條件不變；開始再戰才換車。</p>
           <table aria-label="本場與再戰車型比較">
-            <thead><tr><th scope="col">車型</th><th scope="col">生命</th><th scope="col">護盾</th><th scope="col">速度</th></tr></thead>
+            <thead><tr><th scope="col">車型</th><th scope="col">生命</th><th scope="col">護盾</th><th scope="col">速度</th><th scope="col">主動技能</th></tr></thead>
             <tbody aria-live="polite">
-              <tr id="quickRematchBaseStats"><th scope="row"></th><td></td><td></td><td></td></tr>
-              <tr id="quickRematchTankStats"><th scope="row"></th><td></td><td></td><td></td></tr>
+              <tr id="quickRematchBaseStats"><th scope="row"></th><td></td><td></td><td></td><td class="rematch-skill"><strong></strong><small></small></td></tr>
+              <tr id="quickRematchTankStats"><th scope="row"></th><td></td><td></td><td></td><td class="rematch-skill"><strong></strong><small></small></td></tr>
             </tbody>
           </table>
+          <p id="quickRematchEnergyRule" class="skill-energy-rule"></p>
         </section>
-        <button id="againButton" class="primary" type="button">沿用設定再戰</button>
-        <div class="result-exit-actions">
-          <button id="resultBackToAiRoom" class="secondary" type="button" hidden>返回 AI 房間調整</button>
-          <button id="returnButton" class="secondary" type="button">返回對戰大廳</button>
         </div>
-
+        <div class="result-actions">
+          <button id="againButton" class="primary" type="button">沿用設定再戰</button>
+          <div class="result-exit-actions">
+            <button id="resultBackToAiRoom" class="secondary" type="button" hidden>返回 AI 房間調整</button>
+            <button id="returnButton" class="secondary" type="button">返回對戰大廳</button>
+          </div>
+        </div>
       </div>
     </dialog>
     <div id="pauseBadge" role="dialog" aria-labelledby="pauseTitle" aria-describedby="pausePilotHint" hidden>
       <header class="pause-resume-bar"><p id="pauseTitle">暫停中</p><p id="pausePilotHint" hidden></p><button id="resumeButton" class="primary">繼續對戰</button></header>
-      <div id="pauseScrollContent"><button id="fullscreenPause" class="secondary" type="button">全螢幕</button><details id="pauseSettings"><summary>遊戲設定</summary><div id="pauseSettingsContent"></div></details><details id="pausePilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details></div>
+      <div id="pauseScrollContent"><div class="pause-utility-actions"><button id="fullscreenPause" class="secondary" type="button">全螢幕</button><button id="pauseRadarOpen" class="secondary" type="button" aria-haspopup="dialog" hidden>放大戰場雷達</button></div>
+        <fieldset id="pauseCameraChoices" hidden>
+          <legend>視角</legend><div id="pauseCameraOptions"></div>
+        </fieldset>
+        <details id="pauseSettings"><summary>遊戲設定</summary><fieldset id="pauseCameraDistance" hidden><legend>鏡頭視距</legend>
+          <output id="pauseDistanceState" aria-live="polite"></output><div class="pause-distance-actions">
+            <button type="button" id="pauseDistanceIn" data-zoom-change="near">拉近</button>
+            <button type="button" id="pauseDistanceDefault" data-zoom-change="standard">標準</button>
+            <button type="button" id="pauseDistanceOut" data-zoom-change="far">拉遠</button>
+          </div></fieldset><div id="pauseSettingsContent"></div></details><details id="pausePilotGuide" class="pilot-guide" data-pilot-guide><summary>操作提示</summary></details></div>
       <footer class="pause-exit-bar"><button id="pauseHomeButton" class="secondary">返回主畫面</button></footer>
     </div>
+    <dialog id="pauseRadar" aria-labelledby="pauseRadarTitle" aria-describedby="pauseRadarDetail">
+      <header class="pause-radar-heading">
+        <h2 id="pauseRadarTitle">戰場雷達</h2>
+        <form method="dialog"><button id="pauseRadarClose" type="submit" class="secondary" autofocus>關閉雷達</button></form>
+      </header>
+      <p id="pauseRadarDetail">與戰鬥畫面右上的雷達相同。查看時，練習保持暫停。</p>
+      <canvas id="pauseRadarImage" width="192" height="144" role="img" aria-label="戰場雷達"></canvas>
+    </dialog>
     <dialog id="battleRotationDialog" class="battle-rotation-dialog" aria-labelledby="battleRotationTitle" aria-describedby="battleRotationDetail">
       <div>
         <svg viewBox="0 0 64 56" width="64" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="18" width="42" height="28" rx="5"/><path d="M16 10C25 2 41 2 49 11m0-7v8h-8M48 52H16"/></svg>
@@ -425,20 +455,22 @@
       <div class="pilot-guide-body">
         <section class="pilot-touch" aria-label="觸控操作">
           <h3>觸控</h3>
-          <p>手機對戰請橫拿。按住左側方向鈕可直接滑到另一個方向，不必抬手；滑到空白會停。單指拖曳戰場轉動視角。</p>
-          <p>點「視角」切換。追蹤及俯視可雙指縮放；第一人稱視距固定。</p>
+          <p>手機對戰請橫拿。按住左側方向鈕可直接滑到另一個方向，不必抬手；滑到空白會停。單指拖曳戰場轉動視角；也可一邊按住「射擊」一邊左右滑動轉向。</p>
+          <p>點顯示目前視角的按鈕可輪流切換，也可在本機暫停時直接選擇。追蹤及俯視可雙指縮放，抬起一指後可直接用留下的手指拖曳轉向；駕駛艙視距固定。</p>
           <p>點「暫停」，再點「繼續對戰」回到原場。</p>
         </section>
         <section aria-label="目前鍵鼠操作">
           <h3>目前鍵鼠操作</h3>
+          <p>支援滑鼠鎖定時，首次點戰場只會鎖定瞄準；再次按左鍵才射擊。也可直接用鍵盤射擊。</p>
           <dl>
             <div><dt>前／後／左／右</dt><dd><kbd data-pilot-key="forward"></kbd> <kbd data-pilot-key="backward"></kbd> <kbd data-pilot-key="left"></kbd> <kbd data-pilot-key="right"></kbd></dd></div>
             <div><dt>切換視角</dt><dd><kbd data-pilot-key="camera"></kbd></dd></div>
             <div><dt>拉近／拉遠</dt><dd><kbd data-pilot-key="zoomIn"></kbd> <kbd data-pilot-key="zoomOut"></kbd></dd></div>
+            <div><dt>使用選取的道具</dt><dd><kbd data-pilot-key="useItem"></kbd>／滑鼠右鍵</dd></div>
             <div><dt>暫停／繼續</dt><dd><kbd data-pilot-key="pause"></kbd></dd></div>
           </dl>
         </section>
-        <p>同一頁的本機練習會沿用上次選的視角；重新整理後回到預設追蹤。</p>
+        <p>同一頁的本機練習會沿用上次選的視角，追蹤和俯視各自記住縮放。重新整理會恢復預設。</p>
         <section aria-label="雷達方向">
           <h3>雷達方向</h3>
           <p>三角形指車身；白箭頭顯示按前進會往哪裡。兩者同向時只留三角形。</p>
@@ -447,7 +479,11 @@
     </template>
     <dialog id="touchWeaponPicker" aria-labelledby="touchWeaponPickerTitle" aria-describedby="touchWeaponPickerHelp">
       <div class="touch-weapon-title">
-        <h2 id="touchWeaponPickerTitle">選擇戰場武器</h2>
+        <h2 id="touchWeaponPickerTitle">戰場裝備</h2>
+        <div class="touch-equipment-categories" role="group" aria-label="裝備類別">
+          <button type="button" data-equipment-weapon-tab aria-pressed="true">武器</button>
+          <button type="button" data-equipment-item-tab aria-pressed="false">道具</button>
+        </div>
         <button id="touchWeaponPickerClose" type="button">關閉</button>
       </div>
       <p id="touchWeaponPickerHelp">戰鬥繼續進行。點選一格只會切換武器，不會射擊。</p>
@@ -470,6 +506,7 @@
         <div class="pause-leave-actions">
           <button id="pauseLeaveStay" type="submit" value="stay" class="primary" autofocus>留在對戰</button>
           <button id="pauseLeaveConfirm" type="submit" value="leave" class="secondary">確認離開</button>
+          <button id="pauseLeaveRoom" type="submit" value="room" class="secondary" hidden>返回 AI 房間調整</button>
         </div>
       </form>
     </dialog>

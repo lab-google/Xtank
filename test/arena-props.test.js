@@ -144,3 +144,29 @@ test('coherent PCB solder/ceramic wraps occupy distinct padded atlas bands',()=>
   g.children[1].dispose();padMat.dispose();m.map.dispose();m.bumpMap.dispose();m.dispose();
  }
 });
+
+test('D uses rendered world displacement for belt and wheel contact, including turns and stops',()=>{
+ const tank=createTankVisual('D'),[left,right]=tank.userData.trackDrives,s=tank.scale.z;
+ try{
+  const state={vx:0,vz:0,yaw:0},wheel=left.wheels[0],q=wheel.quaternion.clone();
+  const distance=.18;
+  animateTankVisual(tank,state,.06,1,{distance,turn:0});
+  for(const drive of [left,right]){
+   assert.ok(Math.abs(drive.localTravel*s-distance)<1e-9);
+   assert.ok(Math.abs(drive.wheelAngle*drive.wheelRadius*s-distance)<1e-9);
+  }
+  const expected=q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),distance/(left.wheelRadius*s)));
+  assert.ok(wheel.quaternion.angleTo(expected)<1e-6);
+  animateTankVisual(tank,state,.001,1.5,{distance,turn:0});
+  assert.ok(Math.abs(left.localTravel*s-2*distance)<1e-9,'same displayed displacement, independent frame interval');
+  const phase=left.localTravel,version=left.batch.instanceMatrix.version;
+  animateTankVisual(tank,{vx:8,vz:-8,yaw:0},.06,2,{distance:0,turn:0});
+  assert.equal(left.localTravel,phase);assert.equal(left.batch.instanceMatrix.version,version);
+  const turn=.31;
+  animateTankVisual(tank,state,.06,2.1,{distance:0,turn});
+  assert.ok(left.localTravel<phase&&right.localTravel>phase);
+  assert.ok(Math.abs((right.localTravel-left.localTravel)-turn*(right.x-left.x))<1e-9);
+  animateTankVisual(tank,state,.06,2.2,{distance:-.36,turn:-turn});
+  assert.ok(Math.abs(left.localTravel)<1e-9&&Math.abs(right.localTravel)<1e-9);
+ }finally{disposeTankVisual(tank);}
+});

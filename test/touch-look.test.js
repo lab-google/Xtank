@@ -39,15 +39,42 @@ test('sampling both translated points together does not oscillate zoom; vertical
  look.move(1,135,250);look.move(2,135,390);
  assert.ok(look.takePinchLogScale()<0);
 });
-test('the remaining finger after a pinch cannot turn until a fresh one-finger gesture',()=>{
+test('after one pinch finger lifts, normal jitter stays quiet and the retained finger can deliberately turn',()=>{
  const look=new TouchLookTracker();
  look.begin(1,100,250);look.begin(2,150,250);
+ assert.equal(look.move(1,78,250),0);assert.equal(look.move(2,180,250),0);
+ assert.ok(look.takePinchLogScale()<0);
  assert.equal(look.end(2),true);
- assert.equal(look.move(1,195,240),0);
  assert.equal(look.takePinchLogScale(),0);
+ assert.equal(look.move(1,81,247),0,'release jitter stays in the dead zone');
+ assert.equal(look.move(1,84,195),0,'vertical drift or 6 horizontal pixels do not turn');
+ assert.equal(look.move(1,86,240),2,'only fresh motion past the dead zone turns');
+ assert.equal(look.move(1,105,240),19,'ordinary one-finger deltas resume without lifting');
  assert.equal(look.end(1),true);
  assert.equal(look.begin(5,40,30),true);
  assert.equal(look.move(5,70,35),30);
+});
+test('either pinch contact can continue, a replacement finger starts a clean pinch, and cancel does not leak yaw',()=>{
+ const look=new TouchLookTracker();
+ look.begin(11,110,250);look.begin(12,160,250);
+ look.move(11,85,250);look.move(12,183,250);look.takePinchLogScale();
+ assert.equal(look.end(11),true);
+ assert.equal(look.move(12,180,200),0);
+ assert.equal(look.begin(14,100,190),true);
+ assert.equal(look.takePinchLogScale(),0,'the replacement initializes from both current positions');
+ assert.equal(look.move(12,170,215),0);assert.ok(Number.isFinite(look.takePinchLogScale()));
+ assert.equal(look.end(14),true);
+ assert.equal(look.move(12,150,215),-14);
+ assert.equal(look.end(14),false,'a duplicate lost-capture event cannot reset the active contact');
+ assert.equal(look.move(12,144,215),-6);
+ look.reset();assert.equal(look.move(12,120,230),0);
+});
+test('when both pinch contacts lift, the next single finger starts from its own unmodified origin',()=>{
+ const look=new TouchLookTracker();
+ look.begin(4,15,20);look.begin(8,80,25);
+ assert.equal(look.end(4),true);assert.equal(look.end(8),true);
+ assert.equal(look.begin(9,140,30),true);
+ assert.equal(look.move(9,144,30),4);
 });
 test('reset on blur discards both pointers and coincident contacts stay numerically bounded',()=>{
  const look=new TouchLookTracker();

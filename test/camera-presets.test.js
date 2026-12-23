@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from '../src/camera-presets.js';
+import {CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward,shiftCameraZoom,createPracticeCameraZoom,cutPilotCameraTransition} from '../src/camera-presets.js';
 test('classic chase, near and overhead pilot cameras follow aim',()=>{
  const player={x:24,z:16,yaw:0,aimYaw:0};
  assert.equal(Object.keys(CAMERA_VIEWS).length,3);
@@ -71,4 +71,36 @@ test('overhead lens sweeps the nearest expanded edge, including directly paralle
  assert.equal(clipOverheadCamera(p,pose,[side]),pose);
  const wide={...nearer,x1:10.2};
  assert.equal(clipOverheadCamera(p,pose,[wide]).z,6.36,'a grazing edge still clears the camera volume');
+});
+
+test('chase and overhead keep separate zoom targets and easing; cockpit remains fixed',()=>{
+ const zoom=createPracticeCameraZoom();
+ zoom.adjust(3,-1000);
+ assert.equal(zoom.sample(3,.5),.775);
+ assert.equal(zoom.sample(2,1),1);
+ zoom.adjust(2,1000);
+ assert.equal(zoom.sample(2,.5),1.5);
+ assert.equal(zoom.sample(3,0),.775);
+ zoom.adjust(4,1000);
+ assert.equal(zoom.sample(4,1),1);
+ assert.equal(zoom.sample(3,1),.55);
+ assert.equal(zoom.sample(2,1),2);
+ const fresh=createPracticeCameraZoom();
+ assert.equal(fresh.sample(3,1),1);
+ assert.equal(fresh.sample(2,1),1);
+ assert.equal(shiftCameraZoom(1,-1000),.55);
+ assert.equal(shiftCameraZoom(1,1000),2);
+});
+
+
+test('reduced motion cuts only between different pilot presets, not each frame of tracking',()=>{
+ assert.equal(cutPilotCameraTransition(4,2,true),true);
+ assert.equal(cutPilotCameraTransition(2,3,true),true);
+ assert.equal(cutPilotCameraTransition(3,4,true),true);
+ assert.equal(cutPilotCameraTransition(4,2,false),false);
+ assert.equal(cutPilotCameraTransition(4,2,undefined),false);
+ for(const mode of [2,3,4])assert.equal(cutPilotCameraTransition(mode,mode,true),false);
+ assert.equal(cutPilotCameraTransition(null,2,true),false);
+ assert.equal(cutPilotCameraTransition(-1,2,true),false);
+ assert.equal(cutPilotCameraTransition(2,-1,true),false);
 });

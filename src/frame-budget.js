@@ -22,3 +22,11 @@ export function renderCadenceMs({softwareGPU=false,qualityReduced=false,renderFr
  // A software GPU is capped near 30 FPS; already-slow frames are drawn as soon as possible.
  return softwareGPU&&lag<33?33:0;
 }
+
+
+// In a genuinely frozen local pause the last presented 3D scene is enough.
+// Size, display quality and context recovery can request one fresh draw.
+export function battleRenderMode({paused=false,networked=false,complete=false,invalidated=false}={}){
+ if(paused&&!networked&&!complete)return invalidated?'repaint':'idle';
+ return 'live';
+}

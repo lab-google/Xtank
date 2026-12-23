@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {chipPackageTextureFinish,chipPackageTile,chipPackageStamp} from './chip-package-finish.js';
 
 // Original, deterministic material artwork. No remote assets; the same
 // material definitions work in Node geometry checks and browser rendering.
@@ -34,7 +35,7 @@ function noise(x,y,period){
 }
 function atlas(kind){
  if(atlases.has(kind))return atlases.get(kind);
- const N=mapTextureResolution(kind),pixels=new Uint8Array(N*N*4),height=new Uint8Array(N*N*4);
+ const N=mapTextureResolution(kind),pixels=new Uint8Array(N*N*4),height=new Uint8Array(N*N*4),packageFinish=chipPackageTextureFinish(kind);
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
   const column=x/N,row=y/N,rail=kind==='railway-armor',railEnd=rail&&column>=railAtlas.split;
   const u=rail&&!railEnd?(column-railAtlas.sideStart)*5/railAtlas.sideSpan:column,v=row;
@@ -158,6 +159,19 @@ function atlas(kind){
    // Tiny directional pulp fibers and subtle paper stock variation.
    const fiber=noise(u*64,v*16,64)-.5;
    shade=14+a*5+b*4+c*10+fiber*9;relief=c*8+fiber*5;
+  }else if(packageFinish){
+   const {top,u:localU,v:localV}=chipPackageTile(column,row);
+   const mark=top?chipPackageStamp(packageFinish,localU,localV):null;
+   const grain=a*5+b*4+c*6+(top?1.5:0);
+   // Solid epoxy with softly etched ink; it shouldn't read as a glowing
+   // screen or an interactable pickup. Side faces stay plain.
+   rgb=mark==='number'?[124+grain,139+grain,143+grain]
+       :mark==='family'?[97+grain,112+grain,117+grain]
+       :mark==='rule'?[76+grain,87+grain,92+grain]
+       :mark==='index'?[92+grain,105+grain,108+grain]
+       :mark==='dimple'?[37+grain,44+grain,48+grain]
+       :[56+grain,64+grain,68+grain];
+   relief=b*5+c*10+(mark==='dimple'?-22:mark==='index'?5:mark?-3:0);
   }else if(kind==='chip-mold'){
    // Matte molded epoxy, with a pin-one depression and mold grain.
    // UV-local label indentation is baked, not another mesh.

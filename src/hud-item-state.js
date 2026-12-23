@@ -11,3 +11,14 @@ export function hudItemState(tank,itemId){
    reason==='hp_full'?'生命已滿':reason==='shield_full'?'護盾已滿':'就緒';
  return {empty,disabled:reason!==null,remaining,seconds,label};
 }
+
+// The direct selector mirrors the seven equipped slots and their live status.
+// A cooldown or full meter blocks **using** an item, not inspecting/selecting it.
+export function hudEquipmentItemRows(tank,slots,items,selected){
+ return Array.from({length:7},(_,index)=>{
+  const slot=index+1,key=Object.hasOwn(items,slots[index])?slots[index]:null;
+  const state=hudItemState(tank,key);
+  return {slot,key,name:key?items[key].name:'空槽',locked:!key,selected:slot===selected,
+   label:state.label+(state.remaining===null?'':' · ×'+state.remaining)};
+ });
+}

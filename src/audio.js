@@ -40,21 +40,38 @@ const ABILITY_AUDIO=Object.freeze({
  invisible:[560,235,.42,.08,'sine']
 });
 export const battleAudio={
- ctx:null,volume:.7,last:{},master:null,engine:null,
+ ctx:null,volume:.7,last:{},master:null,engineBus:null,effectsBus:null,engineLevel:1,effectsLevel:1,engine:null,engineMuted:false,
  unlock(){
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-  if(!this.ctx){try{this.ctx=new C();this.master=this.ctx.createGain();this.master.gain.value=this.volume;this.master.connect(this.ctx.destination);}catch{return;}}
+  if(!this.ctx){try{this.ctx=new C();this.master=this.ctx.createGain();this.master.gain.value=this.volume;this.master.connect(this.ctx.destination);
+   for(const key of ['engine','effects']){
+    const bus=this.ctx.createGain();bus.gain.value=this[key+'Level'];bus.connect(this.master);this[key+'Bus']=bus;
+   }}catch{return;}}
   if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
  },
+ setChannelVolume(key,value){
+  if(!['engine','effects'].includes(key)||typeof value!=='number'||!Number.isFinite(value))return;
+  const level=Math.max(0,Math.min(1,value));this[key+'Level']=level;
+  const bus=this[key+'Bus'];if(bus&&this.ctx){
+   const now=this.ctx.currentTime,previous=bus.gain.value;
+   bus.gain.cancelScheduledValues(now);bus.gain.setValueAtTime(previous,now);
+   bus.gain.linearRampToValueAtTime(level,now+.012);
+  }
+ },
  setMasterVolume(n){n=Number(n);if(!Number.isFinite(n))return;this.volume=Math.max(0,Math.min(1,n));if(this.master&&this.ctx)this.master.gain.setTargetAtTime(this.volume,this.ctx.currentTime,.02);},
+ // Keep the continuous driving channel separate from the master bus.
+ setEngineMuted(muted){
+  this.engineMuted=muted===true;
+  if(this.engineMuted)this.stopDrive();
+ },
  drive(kind,speed,maxSpeed){
   const c=this.ctx;if(!c||!this.master||c.state!=='running')return;
-  const mix=engineMix(kind,speed,maxSpeed);
+  const mix=engineMix(kind,speed,maxSpeed,!this.engineMuted);
   if(!this.engine&&mix.gain===0)return;
   if(!this.engine){
    const main=c.createOscillator(),secondary=c.createOscillator(),filter=c.createBiquadFilter(),gain=c.createGain();
    main.type=mix.wave;secondary.type='sine';filter.type='lowpass';filter.frequency.value=400;gain.gain.value=0;
-   main.connect(filter);secondary.connect(filter);filter.connect(gain);gain.connect(this.master);main.start();secondary.start();this.engine={main,secondary,filter,gain};
+   main.connect(filter);secondary.connect(filter);filter.connect(gain);gain.connect(this.engineBus);main.start();secondary.start();this.engine={main,secondary,filter,gain};
   }
   const {main,secondary,filter,gain}=this.engine,at=c.currentTime;
   if(main.type!==mix.wave)main.type=mix.wave;
@@ -71,7 +88,7 @@ export const battleAudio={
   g.gain.setValueAtTime(.001,at);
   g.gain.exponentialRampToValueAtTime(Math.max(.001,loudness),at+.01);
   g.gain.exponentialRampToValueAtTime(.001,at+duration);
-  o.connect(g);g.connect(this.master);o.start(at);o.stop(at+duration);
+  o.connect(g);g.connect(this.effectsBus);o.start(at);o.stop(at+duration);
   o.onended=()=>{o.disconnect();g.disconnect()};
  },
  noise(duration=.3,loudness=.16,cutoff=440){
@@ -87,7 +104,7 @@ export const battleAudio={
   const src=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain();
   src.buffer=buffer;filter.type='lowpass';filter.frequency.value=cutoff;
   gain.gain.value=loudness;
-  src.connect(filter);filter.connect(gain);gain.connect(this.master);src.start();
+  src.connect(filter);filter.connect(gain);gain.connect(this.effectsBus);src.start();
   src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect()};
  },
  event(e,own,audibility=own?1:.5,abilityKind){

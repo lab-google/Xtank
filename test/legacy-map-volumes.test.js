@@ -8,7 +8,10 @@ import {createChessPieceVisual} from '../src/chess-piece-visuals.js';
 const factories={lamp:createDeskLamp,pencil:createPencilVisual,capacitor:createCapacitorVisual,chip:createChipVisual,king:createChessPieceVisual,bishop:createChessPieceVisual,pawn:createChessPieceVisual,rook:createChessPieceVisual};
 for(const map of ['desk','circuit','chess']){
  for(const o of MAPS[map].obstacles.filter(o=>factories[legacyShape(o)]))test(o.name+' uses identical solid collision and rendering parts',()=>{
-  const root=factories[legacyShape(o)](o),parts=legacySolidParts(o),meshes=root.children.filter(m=>m.userData.solidPart);
+  const type=legacyShape(o),root=factories[type](o),solid=legacySolidParts(o),meshes=root.children.filter(m=>m.userData.solidPart);
+  // The capacitor has two completely enclosed legacy stamp volumes. Their
+  // only visible faces would overlap the opaque lid; the material owns that mark.
+  const parts=type==='capacitor'?solid.filter(part=>part.type!=='box'):solid;
   assert.equal(meshes.length,parts.length);
   assert.ok(root.userData.collidable);
   const cx=o.type==='box'?(o.x1+o.x2)/2:o.x,cz=o.type==='box'?(o.z1+o.z2)/2:o.z;

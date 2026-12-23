@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {TANKS} from './simulation.js';
 import {createTankVisual,disposeTankVisual,animateTankVisual} from './tank-visuals.js';
+import {garageMotion} from './garage-motion.js';
 import {garageOrbitDistance} from './garage-framing.js';
 import {createStudioReflection} from './tank-surface.js';
 
@@ -93,7 +94,10 @@ export function mountGaragePreview(root,initialTank='X',onChoose=()=>{},thumbTar
  const model=new THREE.Group();scene.add(model);
  let displayedTank=null;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
- let spinning=!motion.matches;
+ let spinning=!motion.matches,ready=false,disposed=false,frameId=null,lastSeconds=null,ambientTime=0;
+ function requestDraw(){
+  if(ready&&!disposed&&frameId===null)frameId=requestAnimationFrame(draw);
+ }
  const frontYaw=Math.atan2(cameraDirection.x,cameraDirection.z)-Math.PI;
  const presetAngles=[['front','正面',0],['side','側面',Math.PI/2],
                     ['rear','背面',Math.PI],['quarter','斜前 45°',Math.PI/4]];
@@ -133,7 +137,7 @@ export function mountGaragePreview(root,initialTank='X',onChoose=()=>{},thumbTar
  }
  function choose(tank){
   const kind=Object.hasOwn(TANKS,tank)?tank:'X';
-  clear();displayedTank=createTankVisual(kind);model.add(displayedTank);collectOrbitProfile();
+  clear();displayedTank=createTankVisual(kind);model.add(displayedTank);collectOrbitProfile();requestDraw();
   const width=Math.max(180,Math.round(root.clientWidth||480));frameModel(width,previewHeight(width));
  }
  // The generated meshes share materials; dispose them only when the entire model is cleared.
@@ -162,7 +166,7 @@ export function mountGaragePreview(root,initialTank='X',onChoose=()=>{},thumbTar
  }
  let pointer=null;
  function setMode(auto,preset=null){
-  spinning=auto;spin.setAttribute('aria-pressed',String(auto));
+  spinning=auto;requestDraw();spin.setAttribute('aria-pressed',String(auto));
   if(preset)root.dataset.previewAngle=preset;else delete root.dataset.previewAngle;
   for(const button of toolbar.children)button.setAttribute('aria-pressed',String(button.dataset.previewAngle===preset));
  }
@@ -175,10 +179,9 @@ export function mountGaragePreview(root,initialTank='X',onChoose=()=>{},thumbTar
  }
  slider.addEventListener('input',()=>setView(frontYaw+Number(slider.value)*Math.PI/180));
  spin.addEventListener('click',()=>setMode(!spinning));
- const onMotionChange=()=>{if(motion.matches&&spinning)setMode(false);};
+ const onMotionChange=()=>{if(motion.matches&&spinning)setMode(false);else requestDraw();};
  motion.addEventListener('change',onMotionChange);
  root.append(toolbar,fine);setMode(spinning);syncDegrees();
- let frameId=0,disposed=false,lastFrameSeconds=performance.now()/1000;
  const onDown=e=>{
   if(pointer||!e.isPrimary||e.button!==0)return;
   pointer={id:e.pointerId,x:e.clientX,yaw:model.rotation.y,dragged:false};
@@ -190,28 +193,32 @@ export function mountGaragePreview(root,initialTank='X',onChoose=()=>{},thumbTar
   if(!pointer.dragged&&Math.abs(delta)<3)return;
   pointer.dragged=true;setView(pointer.yaw+delta*.012);
  };
- const onUp=e=>{if(pointer?.id===e.pointerId)pointer=null;};
+ const onUp=e=>{if(pointer?.id===e.pointerId){pointer=null;requestDraw();}};
  renderer.domElement.addEventListener('pointerdown',onDown);
  renderer.domElement.addEventListener('pointermove',onMove);
  renderer.domElement.addEventListener('pointerup',onUp);
  renderer.domElement.addEventListener('pointercancel',onUp);
  renderer.domElement.addEventListener('lostpointercapture',onUp);
- function draw(){
+ function draw(timestamp){
+  frameId=null;
   if(disposed)return;
+  if(document.hidden||!root.isConnected||root.offsetParent===null){lastSeconds=null;return;}
   const width=Math.max(180,Math.round(root.clientWidth||480));
   const height=previewHeight(width);
   if(renderer.domElement.width!==Math.round(width*renderer.getPixelRatio())||renderer.domElement.height!==Math.round(height*renderer.getPixelRatio())){
    renderer.setSize(width,height,false);frameModel(width,height);
   }
-  const now=performance.now()/1000;
-  const dt=Math.min(.05,Math.max(0,now-lastFrameSeconds));
-  if(root.isConnected&&root.offsetParent!==null){
-   if(!pointer&&spinning){model.rotation.y+=.36*dt;syncDegrees();}
-   if(displayedTank)animateTankVisual(displayedTank,idleTankState,dt,now);
-   renderer.render(scene,camera);
-  }
-  lastFrameSeconds=now;
-  frameId=requestAnimationFrame(draw);
+  const {turn,ambient}=garageMotion(displayedTank?.userData,motion.matches,spinning,!!pointer);
+  const now=timestamp/1000;
+  const elapsed=lastSeconds===null?0:Math.max(0,now-lastSeconds),dt=Math.min(.05,elapsed);
+  if(turn){model.rotation.y+=.36*dt;syncDegrees();}
+  // Freeze the displayed pose, not the user's camera. Only the showroom
+  // clock stops; gameplay keeps its independent simulation and animator.
+  if(ambient)ambientTime+=elapsed;
+  if(displayedTank)animateTankVisual(displayedTank,idleTankState,ambient?dt:0,ambientTime);
+  renderer.render(scene,camera);
+  lastSeconds=turn||ambient?now:null;
+  if(turn||ambient)requestDraw();
  }
  // The actual game meshes share this renderer; no extra WebGL contexts.
  for(const target of thumbTargets){
@@ -236,9 +243,15 @@ export function mountGaragePreview(root,initialTank='X',onChoose=()=>{},thumbTar
    const img=document.createElement('img');img.alt=kind+'-TANK';img.src=src;target.replaceChildren(img);
   }catch(error){console.warn('Tank thumbnail unavailable',kind,error.message);}
  }
- choose(select.value);draw();
+ choose(select.value);
+ const resize=new ResizeObserver(requestDraw);
+ resize.observe(root);
+ // A previously hidden or resized garage still needs its first fresh frame.
+ document.addEventListener('visibilitychange',requestDraw);
+ ready=true;draw(performance.now());
  return ()=>{
-  disposed=true;cancelAnimationFrame(frameId);clear();
+  disposed=true;if(frameId!==null)cancelAnimationFrame(frameId);resize.disconnect();
+  document.removeEventListener('visibilitychange',requestDraw);clear();
   floor.geometry.dispose();floor.material.dispose();
   stageEdge.geometry.dispose();stageEdge.material.dispose();
   showroom.traverse(child=>{child.geometry?.dispose?.();if(child.material)for(const m of Array.isArray(child.material)?child.material:[child.material])m.dispose?.();});

@@ -83,7 +83,8 @@
 #touchControls{display:none}
 #viewport canvas{touch-action:none}
 @media (pointer:coarse){
-  #touchControls{display:flex;position:absolute;left:0;right:0;bottom:0;align-items:flex-end;justify-content:space-between;gap:10px;padding:10px 12px 14px;pointer-events:none;z-index:3}
+  #hud{--touch-rail-inset:12px}
+  #touchControls{display:flex;position:absolute;left:0;right:0;bottom:0;align-items:flex-end;justify-content:space-between;gap:10px;padding:10px var(--touch-rail-inset) 14px;pointer-events:none;z-index:3}
   #touchControls button{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:#142b49df;color:#fff;border:1px solid #8db4d8;border-radius:12px;font-weight:800;min-width:48px;min-height:48px;box-shadow:0 3px 8px #0008}
   #touchControls button:active,#touchControls button.pressed{background:#c9a33d;color:#0a1625}
   .touch-pad{display:grid;grid-template:repeat(3,50px)/repeat(3,50px);gap:3px;pointer-events:none}
@@ -118,8 +119,19 @@
 .item-slot b{color:#79e1c6}.item-slot small{display:block;font-size:9px;color:#a9c9d9}
 .item-slot.cooldown{border-color:#a88652;color:#dfc89b}.item-slot.empty{opacity:.55}
 .web-audio-display{display:flex;align-items:center;gap:15px;margin:12px 0;color:#b7d1e6}
+/* One mix across the lobby and pause panel. Read labels/levels in aligned columns. */
+.web-audio-display>.battle-mixer{flex:1 1 100%;min-width:0;display:grid;gap:2px;margin:0;padding:5px 9px 8px;border:1px solid #49617a;border-radius:6px}
+.battle-mixer legend{padding:0 6px;color:#ffde79;font-weight:700}
+:is(#startMenu,#pauseSettingsContent) .battle-mixer label{display:grid;grid-template-columns:4.5em minmax(50px,1fr) 3.4em;align-items:center;gap:6px;line-height:1.35;min-height:24px}
+:is(#startMenu,#pauseSettingsContent) .battle-mixer input[type=range]{width:100%;min-width:0;margin:0}
+.battle-mixer label span{text-align:right;font-variant-numeric:tabular-nums}
+@media(pointer:coarse){:is(#startMenu,#pauseSettingsContent) .battle-mixer label{min-height:32px}.battle-mixer input[type=range]{min-height:30px}}
 .web-audio-display label{display:flex;align-items:center;gap:8px;flex:1;font-size:13px}
 .web-audio-display input{min-width:50px;width:100%}.web-audio-display button{width:auto;margin:0;padding:7px 12px;white-space:nowrap}
+.web-audio-display .engine-audio-control{display:flex;align-items:center;flex:1 1 100%;gap:2px 12px;flex-wrap:wrap;min-width:0}
+:is(#startMenu,#pauseSettingsContent) .engine-audio-control label{flex:0 0 auto;flex-wrap:nowrap;white-space:nowrap;min-height:44px;cursor:pointer}
+:is(#startMenu,#pauseSettingsContent) .engine-audio-control input[type=checkbox]{flex:none;width:19px;min-width:19px;height:19px;accent-color:#e3b85e}
+.engine-audio-control small{color:#b7d1e6;font-size:13px}
 @media(pointer:coarse){.touch-actions{grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px}.touch-actions button{min-width:44px!important;min-height:38px!important;font-size:10px!important}.touch-actions .touch-fire{min-height:48px!important}#itemList{gap:3px}.item-slot{font-size:9px;padding:2px 4px}.item-slot small{font-size:8px}}
 
 #startMenu .panel{max-height:calc(100dvh - 24px);overflow-y:auto}
@@ -129,6 +141,11 @@
 .xtank-guest-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
 .xtank-guest-items label{display:flex;align-items:center;gap:10px;background:#1c364e;border:1px solid #49718a;border-radius:8px;padding:10px}
 .xtank-guest-items input{width:auto!important;margin:0!important}
+.xtank-practice-slot{flex:none;display:flex;align-items:center;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.xtank-guest-items label:has(.xtank-practice-slot){flex-wrap:wrap}
+.xtank-guest-items label:has(.xtank-practice-slot) select{flex:1 1 115px;min-width:0;max-width:100%}
+.xtank-practice-key{padding:.1em .35em;border:1px solid currentColor;border-radius:3px;font-size:.88em;white-space:nowrap}
+#xtankGuestGearShortcuts{font-size:.92em;line-height:1.5}
 @media(max-width:610px){.hub-nav{grid-template-columns:repeat(2,1fr)}.xtank-guest-items{grid-template-columns:1fr}}
 
 /* The fixed fullscreen control is outside the battle header. Reserve its
@@ -174,7 +191,8 @@
  #weaponList .slot.selected{display:block;min-width:140px;max-width:154px;padding:6px;font-size:11px}
  #itemList{display:none}
  .controls{display:none}
- #touchControls{padding:7px 8px 12px;gap:6px}
+ #hud{--touch-rail-inset:8px}
+ #touchControls{padding:7px var(--touch-rail-inset) 12px;gap:6px}
  .touch-actions button{font-size:11px!important}
  .touch-actions .touch-fire{background:#c89336!important;color:#13273c!important;border-color:#f3d17c!important;font-weight:900!important}
 }
@@ -243,6 +261,8 @@
 /* Two current modes: retain equal-width cards instead of an unused third column. */
 @media(min-width:671px){.xtank-mode-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .web-audio-display{flex-wrap:wrap;gap:12px}.web-audio-display label{min-width:0;flex-wrap:wrap}.web-audio-display input[type=range]{max-width:100%;min-width:70px}
+/* A longer display-policy status must not squeeze the mode selector. */
+#displayModeStatus:not(:empty){flex:1 0 100%;min-inline-size:0;overflow-wrap:anywhere;color:#ffdc91;font-size:13px;line-height:1.45}
 @media(max-width:700px){
  #startMenu .web-audio-display label{flex:1 1 100%;flex-wrap:nowrap;white-space:nowrap}
  #startMenu .web-audio-display input[type=range]{flex:1 1 70px;width:auto}
@@ -268,20 +288,62 @@
  #hud .score-details{margin-inline-start:0;white-space:nowrap}
 }
 
+/* Five or more teams get a stationary 4-column HUD, with one score
+   per cell and reserved space for the live leadership / ownership keys.
+   The two-team and flag HUDs continue using their existing layout. */
+#hud #scoreText[data-team-grid]{display:grid;justify-items:stretch;gap:3px;line-height:1.15}
+#hud #scoreText[data-team-grid] .score-entries{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:3px;width:100%
+}
+#hud #scoreText[data-team-grid] .score-entry{
+ display:grid;grid-template-columns:minmax(0,1fr) 3ch;align-items:center;
+ min-width:0;padding:2px 3px;background:#26374a;border:1px solid #405a74;border-radius:3px;
+ font-size:11px;font-variant-numeric:tabular-nums;text-align:start
+}
+#hud #scoreText[data-team-grid] .score-entry+.score-entry::before{content:none}
+#hud #scoreText[data-team-grid] .score-entry[data-own-team]{border-color:#e4c962}
+#hud #scoreText[data-team-grid] .score-team-points{text-align:end;font-size:12px;line-height:1}
+#hud #scoreText[data-team-grid] .score-team-markers{
+ grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;
+ min-height:12px;gap:1px;font-size:9px;line-height:1;white-space:nowrap
+}
+#hud #scoreText[data-team-grid] .score-team-markers .own-team-tag{margin:0;font-size:inherit}
+#hud #scoreText[data-team-grid] .score-team-lead{color:#fff1c4;font-weight:750;margin-inline-start:auto}
+#hud #scoreText[data-team-grid] .score-team-lead[hidden]{display:none}
+#hud #scoreText[data-team-grid] .score-details{margin:0;justify-content:center;padding-inline-end:52px}
+#hud #scoreText[data-team-grid] #clockUrgency:not(:empty){
+ position:absolute;inset-inline-end:7px;inset-block-end:5px;margin:0;font-size:clamp(9px,1vw,11px);line-height:1
+}
+@media(pointer:fine){
+ #hud #scoreText[data-team-grid]{width:min(320px,calc(100vw - 20px));max-width:none}
+}
+@media(pointer:coarse) and (min-width:480px) and (orientation:landscape){
+ #hud #scoreText[data-team-grid]{width:min(270px,calc(100vw - 277px))}
+}
+@media(pointer:coarse) and (max-width:559px){
+ #hud #scoreText[data-team-grid] .score-entry{font-size:10px;padding-inline:2px}
+ #hud #scoreText[data-team-grid] .score-team-markers{font-size:8px}
+}
+
 /* A disabled command must still cover its area. Pointer-events:none here
    would start a battlefield camera gesture through the unavailable control. */
 #touchControls button:disabled{opacity:.52}
 #touchItemName,#touchItemState{display:block;line-height:1.15}
 #touchItemState{margin-top:2px;font-size:9px;font-weight:650;white-space:nowrap}
 @media(pointer:coarse) and (max-height:450px) and (orientation:landscape){
- .touch-pad{grid-template-rows:repeat(3,42px);grid-template-columns:repeat(3,42px);gap:2px}
+ #hud{--touch-dpad-cell:42px;--touch-dpad-gap:2px}
+ .touch-pad{grid-template-rows:repeat(3,var(--touch-dpad-cell));grid-template-columns:repeat(3,var(--touch-dpad-cell));gap:var(--touch-dpad-gap)}
  #touchControls .touch-pad button{min-width:42px;min-height:42px}
  .touch-actions{grid-template-columns:repeat(4,minmax(48px,1fr))}
 }
 @media(pointer:coarse) and (orientation:landscape) and (min-width:480px){
- /* A live label must never move a thumb target onto a neighboring action. */
+ /* Keep a clear strip beside the centered pilot rather than letting the
+    right actions cross the center line and cover the chassis on short phones.
+    Four 48px target columns and their three gaps still need at least 204px.
+    Live button labels never change the grid. */
+ #hud{--touch-action-inline:clamp(204px,min(52vw,calc(50% - 54px)),340px)}
  #touchControls .touch-actions{
-  inline-size:clamp(204px,52vw,340px);
+  inline-size:var(--touch-action-inline);
   grid-auto-rows:48px;
  }
  #touchControls .touch-actions button{min-inline-size:0;padding:3px 4px}
@@ -312,8 +374,22 @@
 :is(#pauseLeaveDialog,#keyResetDialog) h2{margin:0 0 8px;font-size:clamp(19px,4.5vw,24px)}
 :is(#pauseLeaveDialog,#keyResetDialog) p{margin:0 0 16px;line-height:1.5}
 .pause-leave-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#pauseLeaveRoom{grid-column:1/-1}
+#pauseLeaveRoom[hidden]{display:none}
 :is(#pauseLeaveDialog,#keyResetDialog) button{margin:0;min-height:44px}
 .xtank-high-contrast :is(#pauseLeaveDialog,#keyResetDialog){background:#02080d;border-color:#f1f5ff}
+.pause-utility-actions{display:flex;gap:8px;margin-top:9px}
+#pauseBadge .pause-utility-actions .secondary{flex:1;min-width:0;min-height:44px;margin:0;padding:5px 8px;font-size:14px;line-height:1.15}
+#pauseRadarOpen[hidden]{display:none!important}
+#pauseRadar{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:12px 16px;color:#f4f6fa;background:#121c26;border:1px solid #8096ad;border-radius:12px}
+#pauseRadar::backdrop{background:#030a14a8}
+.pause-radar-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pause-radar-heading h2{margin:0;font-size:20px}
+#pauseRadarClose{min-height:44px;margin:0;padding:5px 12px;font-size:14px;white-space:nowrap}
+#pauseRadarClose:focus-visible{outline:2px solid #f5ce6a;outline-offset:2px}
+#pauseRadarDetail{margin:4px 0 7px;font-size:13px;line-height:1.4;color:#cdd9e5}
+#pauseRadarImage{display:block;margin-inline:auto;width:min(100%,384px,calc((100dvh - 128px) * 1.3333));height:auto;border:1px solid #7894aa;border-radius:6px;background:#131c20}
+.xtank-high-contrast #pauseRadar{background:#02080d;border-color:#f1f5ff}
 #pauseSettings{margin-top:9px;text-align:left;font-size:14px}
 #pauseSettings>summary{cursor:pointer;border:1px solid #73747a;border-radius:6px;padding:10px 12px;color:#f2eadb}
 #pauseSettingsContent #fullscreenMenu{display:none}
@@ -335,6 +411,15 @@
 .result-exit-actions{display:flex;align-items:stretch;gap:8px}
 .result-exit-actions>button{width:auto;flex:1;min-width:0}
 .result-exit-actions>button[hidden]{display:none}
+/* On short touch-landscape screens the match details own the scroll,
+   not the next-action controls. Keep all controls in the same modal. */
+@media(pointer:coarse) and (orientation:landscape) and (max-height:500px){
+ #resultMenu .panel{display:grid;grid-template-rows:minmax(0,1fr) auto;max-height:calc(100dvh - 16px);padding:0;overflow:hidden}
+ #resultMenu .result-scroll{min-block-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:16px 18px 8px}
+ #resultMenu .result-actions{display:flex;gap:8px;padding:8px 12px 10px;border-top:1px solid #49617a}
+ #resultMenu .result-exit-actions{display:contents}
+ #resultMenu .result-actions button{flex:1 1 0;inline-size:auto;min-inline-size:0;min-block-size:44px;margin:0;padding:6px 8px;font-size:14px;line-height:1.25}
+}
 /* Keep the played map, rules and time legible independently of the next action. */
 #resultMatchRecap{margin:8px 0 0;padding:8px 10px;border:1px solid #49617a;border-radius:8px;background:#1a2c42;color:#eff5fd}
 #resultMatchRecap p{margin:0;font-size:clamp(13px,1.8vw,15px);font-weight:800;color:#ffde79}
@@ -351,6 +436,15 @@
 #resultTeamScores th:first-child,#resultTeamScores td:first-child{width:18%}
 #resultTeamScores th:last-child,#resultTeamScores td:last-child{width:22%;text-align:right}
 #resultTeamScores thead{color:#bcd0e6}
+#resultTeamScores .result-team-toggle{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:2px 5px;margin:-2px 0;font:inherit;color:inherit;border:1px solid #647688;border-radius:4px;background:transparent;text-align:left}
+#resultTeamScores .result-team-toggle::after{content:'▸'}
+#resultTeamScores .result-team-toggle[aria-expanded=true]::after{content:'▾'}
+#resultTeamScores .result-team-toggle:focus-visible{outline:2px solid #ffdc78;outline-offset:1px}
+#resultTeamScores tr[data-team-breakdown]>td{padding:3px 5px 8px;text-align:left}
+#resultTeamScores .result-team-roster{background:#172a39}
+#resultTeamScores .result-team-roster :is(th,td){width:auto;padding:4px;text-align:right}
+#resultTeamScores .result-team-roster th:first-child{text-align:left;overflow-wrap:anywhere}
+#resultTeamScores .result-team-roster [data-own-player]{color:#ffedbd}
 #resultTeamScores tbody tr[data-own-team]{color:#ffedbd;background:#534625}
 #resultTeamScores tbody tr[data-own-team] td:first-child{box-shadow:inset 3px 0 #ffdc78}
 #resultTeamScores:not([hidden])~#resultRewards{font-size:13px;line-height:1.45}
@@ -361,17 +455,47 @@
 #quickRematchHelp{margin:6px 0;color:#c4d5e9;font-size:12px;line-height:1.4}
 #quickRematchPlan table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
 #quickRematchPlan th,#quickRematchPlan td{padding:4px;border-bottom:1px solid #3b526e}
-#quickRematchPlan th:first-child{text-align:left}
+#quickRematchPlan th:first-child,#quickRematchPlan th:last-child,#quickRematchPlan .rematch-skill{text-align:left}
+#quickRematchPlan .rematch-skill strong,#quickRematchPlan .rematch-skill small{display:block}
+#quickRematchPlan .rematch-skill small,.skill-energy-rule{font-size:12px;line-height:1.45;color:#dae5ef}
+.skill-energy-rule{margin:6px 0 0}
 #quickRematchTankStats{background:#233d58}
 .xtank-high-contrast #quickRematchPlan{background:#02080d;border-color:#f1f5ff}
 .xtank-high-contrast #quickRematchTankStats{background:#17233a}
+#touchFireSteerHint{display:block;margin-top:1px;font-size:9px;line-height:1.1;white-space:nowrap}
 #touchCameraZoomHint{display:block;margin-top:1px;color:#dbeafb;font-size:9px;line-height:1.1;white-space:nowrap}
+#touchCameraModeLabel{display:block;white-space:nowrap;font-weight:750}
+#pauseCameraChoices{min-inline-size:0;margin:10px 0 6px;padding:5px 6px 7px;border:1px solid #59718b;border-radius:8px}
+#pauseCameraChoices legend{padding:0 5px;color:#dbeafb;font-size:12px;line-height:1.2}
+#pauseCameraOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#pauseCameraOptions button{min-height:44px;padding:4px 3px;border:1px solid #657e95;border-radius:7px;color:#edf7ff;background:#1b3146;font-size:13px;line-height:1.15;white-space:nowrap}
+#pauseCameraOptions button[aria-pressed="true"]{color:#fff0b0;background:#424021;border-color:#edcf6e;font-weight:800}
+#pauseCameraOptions button:focus-visible{outline:2px solid #e9f5ff;outline-offset:-3px}
+#pauseCameraOptions button:disabled{opacity:.62;cursor:default}
+/* Put the new selector beside, rather than above, the original pause tools
+   on landscape phones. An opened settings panel still gets the full row. */
+@media(max-height:450px){
+ #pauseScrollContent:has(>#pauseCameraChoices:not([hidden])){display:grid;grid-template-columns:minmax(88px,1fr) minmax(0,2fr);gap:0 8px;align-items:start;grid-auto-rows:max-content}
+ #pauseScrollContent:has(>#pauseCameraChoices:not([hidden]))>details{grid-column:1/-1;margin-block:8px 0}
+ #pauseScrollContent:has(>#pauseCameraChoices:not([hidden])):not(:has(>details[open]))>#pauseSettings{grid-column:1}
+ #pauseScrollContent:has(>#pauseCameraChoices:not([hidden])):not(:has(>details[open]))>#pausePilotGuide{grid-column:2}
+ #pauseScrollContent:has(>#pauseCameraChoices:not([hidden]))>details>summary{min-height:44px;padding:8px;font-size:13px;display:list-item;align-content:center}
+ #pauseScrollContent>#pauseCameraChoices{margin:5px 0 0}
+ #pauseBadge #pauseScrollContent:has(>#pauseCameraChoices:not([hidden]))>:is(#fullscreenPause,.pause-utility-actions){align-self:end;margin:0 0 7px;min-height:44px}
+ #pauseBadge #pauseScrollContent:has(>#pauseCameraChoices:not([hidden]))>#fullscreenPause{padding:4px 5px;font-size:14px}
+ #pauseBadge #pauseScrollContent:has(>#pauseCameraChoices:not([hidden]))>.pause-utility-actions{gap:4px}
+ #pauseBadge #pauseScrollContent:has(>#pauseCameraChoices:not([hidden]))>.pause-utility-actions .secondary{padding-inline:2px;font-size:12px}
+}
+
 
 /* A fast, explicit weapon choice without removing the one-tap cycle button. */
 #touchWeaponPicker{width:min(425px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:14px;background:#17212d;color:#f4f7ff;border:1px solid #8095aa;border-radius:12px}
 #touchWeaponPicker::backdrop{background:#081420a6}
 .touch-weapon-title{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .touch-weapon-title h2{font-size:19px;margin:0}
+.touch-equipment-categories{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+#touchWeaponPicker .touch-equipment-categories button{min-inline-size:53px}
+#touchWeaponPicker .touch-equipment-categories button[aria-pressed="true"]{border-color:#e7c46e;background:#4a4029}
 #touchWeaponPickerHelp{color:#cddcec;font-size:13px;margin:5px 0 10px}
 #touchWeaponPickerChoices{display:grid;gap:5px}
 #touchWeaponPicker button{border:1px solid #70859c;border-radius:5px;background:#25374a;color:#f4f8ff;min-height:44px;padding:5px 9px}
@@ -419,8 +543,29 @@
 #pilotRecoveryHud[data-phase="waiting"]:not([hidden])~#aimReticle{visibility:hidden}
 #pilotRecoveryHud[data-phase="returned"]{position:fixed;top:auto;bottom:calc(50% + 27px);transform:translateX(-50%);border-color:#68a68d}
 #pilotRecoveryHud[data-phase="returned"] strong{color:#b4f9d9}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:560px) and (max-height:450px){
+ /* On a short touch screen the track above the reticle belongs to the score,
+    timer and objectives. Use the gap between the movement rail and the
+    center of the world, without taking space from the action rail. */
+ #pilotRecoveryHud[data-phase="returned"]{
+  left:calc(var(--touch-rail-inset) + 3 * var(--touch-dpad-cell) + 2 * var(--touch-dpad-gap) + 9px);
+  right:max(calc(var(--touch-rail-inset) + var(--touch-action-inline) + 9px),calc(50% + 48px));
+  bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 9px));
+  transform:none;width:auto;max-width:225px;margin:0 auto 0 0;padding:5px 8px;gap:2px;
+ }
+}
 
 /* A collapsed read-only guide keeps onboarding and the pause menu compact. */
+/* This transient cue sits next to the status panel, so health, XP and the
+   ability button never change position when a hit is shown or cleared. */
+#incomingHitNotice[data-hit-layer]:not([hidden]){position:absolute;inset-inline-start:calc(100% + 8px);inset-block-start:56px;display:block;inline-size:max-content;max-inline-size:min(152px,22vw);border-inline-start:2px solid currentColor;border-radius:3px;padding:4px 6px;background:#111820;color:#ffc6a3;font-size:clamp(10px,1.4vw,13px);line-height:1.2;font-weight:760;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;pointer-events:none}
+/* Desktop's status panel is at the bottom between the two vital meters. */
+@media (pointer:fine){
+ #incomingHitNotice[data-hit-layer]:not([hidden]){inset-inline-start:auto;inset-inline-end:10px;inset-block-start:auto;inset-block-end:calc(100% + 8px)}
+}
+#incomingHitNotice[data-hit-layer="shield"]{color:#aeebff}
+.xtank-high-contrast #incomingHitNotice[data-hit-layer]:not([hidden]){color:#fff;background:#02080d}
+
 .pilot-guide{margin:10px 0;padding:0;text-align:left;color:#f3f5f7}
 .pilot-guide summary{cursor:pointer;min-height:44px;padding:10px 12px;box-sizing:border-box;border:1px solid #73747a;border-radius:6px;background:#212830;color:#f3f5f7;font-weight:700}
 .pilot-guide summary:focus-visible{outline:2px solid #f7d472;outline-offset:-3px}
@@ -442,3 +587,52 @@
 .battle-rotation-dialog h2{margin:0;color:#fff3cf;font-size:24px}
 .battle-rotation-dialog p{margin:9px 0;color:#e6edf8;line-height:1.55}
 #battleRotationBack:not([hidden]){display:inline-block;margin-top:8px}
+
+/* Short local event feed. Position it independently so an announcement cannot
+   move the existing score, timer, objective or any touch target. */
+#localEliminationFeed{
+ position:fixed;top:148px;right:24px;
+ display:grid;gap:3px;justify-items:end;
+ inline-size:max-content;max-inline-size:min(210px,calc(100vw - 32px));pointer-events:none;
+ font-size:clamp(12px,1.15vw,15px);line-height:1.25;color:#f4f7fb;
+}
+#localEliminationFeed>div{
+ max-inline-size:100%;padding:3px 7px;background:#101821f5;
+ border:1px solid #8a9ba8;border-inline-start:3px solid #8a9ba8;border-radius:3px;
+ overflow-wrap:anywhere;white-space:normal;
+}
+#localEliminationFeed>[data-own="loss"]{border-inline-start-color:#f29b82}
+#localEliminationFeed>[data-own="win"]{border-inline-start-color:#ffdb77}
+/* The right-hand band lies between radar and armor and stays distinct from
+   the centered waiting/returned panel and reticle in measured landscapes. */
+@media(pointer:coarse) and (orientation:landscape) and (max-height:520px){
+ #localEliminationFeed{
+  top:calc(50dvh - 53px);left:calc(50vw + 122px);right:auto;
+  justify-items:start;max-inline-size:min(200px,calc(50vw - 130px));
+ }
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:610px){
+ #localEliminationFeed{top:calc(50dvh - 43px);font-size:11px;line-height:1.16}
+ #localEliminationFeed>div:not(:last-child){display:none}
+}
+#resultLastElimination{margin:0 0 8px;color:#ffe5b4;font-size:14px}
+
+/* Existing team rows share one decorative swatch; names and own-team text
+   remain readable without color and keep the same layout hierarchy. */
+.team-score-marker{
+ display:inline-block;
+ width:.58em;height:.58em;
+ margin-inline-end:.28em;
+ border:1px solid #aab5c2;
+ border-radius:50%;
+ vertical-align:baseline;
+}
+
+#pauseCameraDistance{margin:6px 0 10px;padding:8px;border:1px solid #617588;border-radius:6px;color:#eaf4ff;background:#172c3c;min-inline-size:0}
+#pauseCameraDistance[hidden]{display:none}
+#pauseCameraDistance legend{padding:0 5px;font-weight:bold}
+#pauseCameraDistance output{display:block;margin:0 0 5px;font-size:13px}
+.pause-distance-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pause-distance-actions button{min-height:44px;font:inherit;font-size:14px;font-weight:650;border:1px solid #8ea4b7;border-radius:6px;background:#233e52;color:#f6fbff}
+.pause-distance-actions button:disabled{opacity:.55}
+.pause-distance-actions button:focus-visible{outline:2px solid #ffdc78;outline-offset:1px}

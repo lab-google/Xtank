@@ -28,6 +28,15 @@ export function saveBindings(storage,bindings,playerId=null){storage.setItem(bin
 export function displayCode(code){if(code==='WheelUp')return '滑鼠滾輪上';if(code==='WheelDown')return '滑鼠滾輪下';if(code==='Space')return '空白鍵';if(code==='ControlLeft')return 'Ctrl（左）';if(code==='ControlRight')return 'Ctrl（右）';if(code==='Escape')return 'Esc';if(code.startsWith('Key'))return code.slice(3);if(code.startsWith('Digit'))return code.slice(5);return {ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}[code]||code}
 
 
+// The game owns effective bindings. The separate guest gear panel only reads
+// the current value, even when browser storage is unavailable.
+let readPracticeBindings=()=>DEFAULT_BINDINGS;
+export function setPracticeBindingReader(reader){readPracticeBindings=reader;}
+export function practiceEquipmentKeys(){
+ const bindings=readPracticeBindings();
+ return {slots:Array.from({length:7},(_,i)=>displayCode(bindings['item'+(i+1)])),use:displayCode(bindings.useItem)};
+}
+
 // Escape is still a route back even if both editable pause actions change.
 export const pauseControlKeys=bindings=>[...new Set([bindings.pause,bindings.menu,'Escape'])];
 export function pilotGuideKeys(bindings){
@@ -35,7 +44,7 @@ export function pilotGuideKeys(bindings){
   forward:displayCode(bindings.forward),backward:displayCode(bindings.backward),
   left:displayCode(bindings.left),right:displayCode(bindings.right),
   camera:displayCode(bindings.camera),zoomIn:displayCode(bindings.zoomIn),zoomOut:displayCode(bindings.zoomOut),
-  pause:pauseControlKeys(bindings).map(displayCode).join('／')
+  pause:pauseControlKeys(bindings).map(displayCode).join('／'),useItem:displayCode(bindings.useItem)
  };
 }
 
@@ -66,5 +75,26 @@ export function createPointerHolds(){
   release(owner,id){return byPointer.get(id)?.owner===owner&&byPointer.delete(id);},
   has(action){for(const held of byPointer.values())if(held.action===action)return true;return false;},
   clear(){byPointer.clear();}
+ };
+}
+
+// Treat the gesture that asks the browser to capture relative aim and an
+// intentional trigger press as mutually exclusive. A denied/unsupported host
+// keeps the existing unlocked aim and can still fire on a subsequent press.
+export function createMouseAimCapture({isLocked,request}){
+ let pending=false,unavailable=false,epoch=0;
+ function failed(){if(pending){pending=false;unavailable=true;}}
+ return {
+  consumePrimary(){
+   if(!request||unavailable||isLocked())return false;
+   if(!pending){
+    const own=++epoch;pending=true;
+    try{request()?.catch?.(()=>{if(epoch===own)failed();});}
+    catch{failed();}
+   }
+   return true;
+  },
+  acquired(){epoch++;pending=false;unavailable=false;},
+  failed
  };
 }

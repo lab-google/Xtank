@@ -1,3 +1,4 @@
+import {clampPracticeDistance} from './pause-camera-distance.js';
 // Keep turn input within the authoritative WebSocket validator's ±2π bounds.
 export function normalizeAimYaw(angle){
  if(!Number.isFinite(angle))return 0;
@@ -14,10 +15,52 @@ export function headingToward(x,z,targetX,targetZ){
 // Classic chase camera is the default; existing two modes remain available.
 export const CAMERA_MODES=Object.freeze([3,4,2]);
 export const CAMERA_VIEWS=Object.freeze({
- 3:Object.freeze({name:'第三人稱・原版追蹤',distance:7,height:3.7}),
- 4:Object.freeze({name:'第一人稱・近距',distance:-.3,height:1.2}),
- 2:Object.freeze({name:'第三人稱・俯視',distance:8,height:10})
+ 3:Object.freeze({name:'第三人稱・原版追蹤',shortName:'追蹤',zoomable:true,distance:7,height:3.7}),
+ 4:Object.freeze({name:'第一人稱・近距',shortName:'駕駛艙',zoomable:false,distance:-.3,height:1.2}),
+ 2:Object.freeze({name:'第三人稱・俯視',shortName:'俯視',zoomable:true,distance:8,height:10})
 });
+export function nextPilotCamera(current){
+ return CAMERA_MODES[(CAMERA_MODES.indexOf(current)+1)%CAMERA_MODES.length];
+}
+export function localPauseCameraChoice(mode,{hasMatch,paused,online,resultShown,contextLost,rotationBlocked}){
+ return CAMERA_MODES.includes(mode)&&hasMatch&&paused&&!online&&!resultShown&&!contextLost&&!rotationBlocked;
+}
+export function shiftCameraZoom(scale,logDelta){
+ return clampPracticeDistance(Math.min(Number.MAX_VALUE,scale*Math.exp(logDelta)));
+}
+
+// The two zoomable views have distinct jobs. Keep their targets AND current
+// eased distance separate; returning mid-transition must not inherit the
+// size of the other view. A cockpit has no zoom state to contaminate.
+export function createPracticeCameraZoom(){
+ const values=new Map();
+ function view(mode){
+  if(!CAMERA_MODES.includes(mode)||mode===4)return null;
+  if(!values.has(mode))values.set(mode,{current:1,target:1});
+  return values.get(mode);
+ }
+ return {
+  target(mode){return view(mode)?.target??null;},
+  setTarget(mode,distance){const state=view(mode);if(state)state.target=clampPracticeDistance(distance);},
+  adjust(mode,logDelta){
+   const state=view(mode);
+   if(state)state.target=shiftCameraZoom(state.target,logDelta);
+  },
+  sample(mode,blend){
+   const state=view(mode);
+   if(!state)return 1;
+   state.current+=(state.target-state.current)*blend;
+   return state.current;
+  }
+ };
+}
+
+// A cut replaces only the presentation transition between two existing
+// player views. Continuous follow, zoom and collision shaping keep their
+// original behavior; a legacy spectator view is not a pilot preset.
+export function cutPilotCameraTransition(previous,next,reduceMotion){
+ return reduceMotion===true&&previous!==next&&CAMERA_MODES.includes(previous)&&CAMERA_MODES.includes(next);
+}
 // Shorten only the overhead camera's backward offset at the board edge.
 // Keep the target, height and horizontal heading unchanged: clipping one
 // axis independently would yaw the view away from the aim near a corner.
@@ -76,7 +119,7 @@ export function clipOverheadCamera(player,position,obstacles){
 }
 export function cameraPose(player,mode,arena=null,zoom=1){
  if(!CAMERA_MODES.includes(mode))throw Error('INVALID_CAMERA_MODE');
- const base=CAMERA_VIEWS[mode],scale=mode===4?1:Math.max(.55,Math.min(2,Number.isFinite(zoom)?zoom:1));
+ const base=CAMERA_VIEWS[mode],scale=mode===4?1:clampPracticeDistance(zoom);
  const preset={...base,distance:base.distance*scale,height:1.2+(base.height-1.2)*scale},angle=normalizeAimYaw(player.aimYaw||0);
  const dx=Math.sin(angle),dz=Math.cos(angle);
  const bounded=mode!==4&&arena?overheadDistance(player,dx,dz,preset.distance,arena):preset.distance;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_BINDINGS,assignBinding,normalizeBindings,loadBindings,saveBindings,isAllowedCode,createPointerHolds,pauseControlKeys,pilotGuideKeys} from '../src/controls.js';
+import {DEFAULT_BINDINGS,assignBinding,normalizeBindings,loadBindings,saveBindings,isAllowedCode,createPointerHolds,pauseControlKeys,pilotGuideKeys,practiceEquipmentKeys,setPracticeBindingReader} from '../src/controls.js';
 test('unique defaults for movement, skills, weapons, consumables',()=>{
  assert.equal(Object.keys(DEFAULT_BINDINGS).length,26);
  assert.equal(new Set(Object.values(DEFAULT_BINDINGS)).size,26);
@@ -65,8 +65,58 @@ test('player-facing guide shows actual keyboard, camera and zoom mappings, never
  changed=assignBinding(changed,'menu','KeyU');
  changed=assignBinding(changed,'zoomIn','ArrowUp');
  assert.deepEqual(pilotGuideKeys(changed),{
-  forward:'W',backward:'S',left:'A',right:'D',camera:'O',zoomIn:'↑',zoomOut:'滑鼠滾輪下',pause:'I／U／Esc'
+  forward:'W',backward:'S',left:'A',right:'D',camera:'O',zoomIn:'↑',zoomOut:'滑鼠滾輪下',pause:'I／U／Esc',useItem:'Q'
  });
  assert.deepEqual(pauseControlKeys(changed),['KeyI','KeyU','Escape']);
  assert.deepEqual(pauseControlKeys(DEFAULT_BINDINGS),['KeyP','Escape']);
+});
+
+test('practice equipment presents the live keyboard mapping in fixed slot order',()=>{
+ let current=DEFAULT_BINDINGS;
+ setPracticeBindingReader(()=>current);
+ try{
+  assert.deepEqual(practiceEquipmentKeys(),{slots:['F1','F2','F3','F4','F5','F6','F7'],use:'Q'});
+  current=assignBinding(assignBinding(current,'item2','KeyZ'),'useItem','KeyR');
+  assert.deepEqual(practiceEquipmentKeys(),{slots:['F1','Z','F3','F4','F5','F6','F7'],use:'R'});
+  assert.equal(pilotGuideKeys(current).useItem,practiceEquipmentKeys().use);
+  current=assignBinding(current,'item1','KeyZ');
+  assert.deepEqual(practiceEquipmentKeys().slots.slice(0,2),['Z','F1']);
+  current=DEFAULT_BINDINGS;
+  assert.equal(practiceEquipmentKeys().use,'Q');
+ }finally{setPracticeBindingReader(()=>DEFAULT_BINDINGS);}
+});
+
+
+import {createMouseAimCapture} from '../src/controls.js';
+
+test('the first primary gesture captures aim; held, resumed, or re-lock aim cannot accidentally trigger',()=>{
+ let locked=false,captures=0;
+ const aim=createMouseAimCapture({isLocked:()=>locked,request:()=>{captures++;}});
+ assert.equal(aim.consumePrimary(),true);
+ assert.equal(aim.consumePrimary(),true);assert.equal(captures,1,'do not queue multiple requests');
+ locked=true;aim.acquired();
+ assert.equal(aim.consumePrimary(),false,'the next direct trigger is allowed after real lock');
+ locked=false;assert.equal(aim.consumePrimary(),true);assert.equal(captures,2);
+});
+
+test('blocked or missing browser aim capture leaves a later intentional shot usable',async()=>{
+ const unsupported=createMouseAimCapture({isLocked:()=>false,request:null});
+ assert.equal(unsupported.consumePrimary(),false);
+ const blocked=createMouseAimCapture({isLocked:()=>false,request:()=>Promise.reject(new Error('blocked'))});
+ assert.equal(blocked.consumePrimary(),true);
+ await Promise.resolve();
+ assert.equal(blocked.consumePrimary(),false);
+ const legacy=createMouseAimCapture({isLocked:()=>false,request:()=>undefined});
+ assert.equal(legacy.consumePrimary(),true);legacy.failed();assert.equal(legacy.consumePrimary(),false);
+ const sync=createMouseAimCapture({isLocked:()=>false,request:()=>{throw Error('unsupported');}});
+ assert.equal(sync.consumePrimary(),true);assert.equal(sync.consumePrimary(),false);
+});
+
+test('a fulfilled pointer acquisition invalidates its obsolete rejection', async()=>{
+ let reject,locked=false;
+ const aim=createMouseAimCapture({isLocked:()=>locked,request:()=>new Promise((resolve,r)=>reject=r)});
+ assert.equal(aim.consumePrimary(),true);locked=true;aim.acquired();
+ reject(Error('obsolete'));await Promise.resolve();
+ assert.equal(aim.consumePrimary(),false);
+ locked=false;assert.equal(aim.consumePrimary(),true);
 });

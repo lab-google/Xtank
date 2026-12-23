@@ -2,13 +2,15 @@ import {crossedLocalClockWarning,localClockUrgent,roundClockLabel} from '../src/
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/simulation.js';
+import {localBattleRule} from '../src/battle-rule-copy.js';
+import {localRoomSummary} from '../src/local-room.js';
 import {localMatchRecap,localTeamResult,matchScoreboard,teamScoreRows} from '../src/hud-scoreboard.js';
 
 test('the eight-team HUD stays in team order; the real team 8 is marked, not the first row',()=>{
   const match={mode:'TDM',scores:[0,8,0,3,4,5,0,7],target:30,time:44.1};
   const own={team:7};
   const s=matchScoreboard(match,own);
-  assert.deepEqual(s.entries,match.scores.map((v,i)=>({text:'第'+(i+1)+'隊 '+v,own:i===7})));
+  assert.deepEqual(s.entries,match.scores.map((v,i)=>({text:'第'+(i+1)+'隊 '+v,own:i===7,team:i})));
   assert.equal(s.target,'勝利目標 30');
   assert.equal(s.clock,'00:45');
   assert.deepEqual(matchScoreboard(match,own,false).entries.map(r=>r.own),Array(8).fill(false));
@@ -73,16 +75,23 @@ test('the unique flag winner is named, uses the flag limit rather than a timer, 
 
 test('local result context shows the played map and rules, and elapsed simulation time rather than the expired countdown',()=>{
   const chess=new Game({mode:'TDM',mapId:'chess',size:2,minutes:1,killTarget:13});
+  const rule=localBattleRule({mode:chess.mode,target:chess.target,initialSeconds:chess.time});
+  const waiting=localRoomSummary({mode:'TDM',minutes:'1',killTarget:'13',mapName:'棋盤戰場'});
+  assert.ok(waiting.endsWith(rule.description));
+  assert.equal(matchScoreboard(chess,chess.tanks[0],true,rule).target,'先達 13 擊殺');
+  assert.equal(matchScoreboard(chess,chess.tanks[0]).target,'勝利目標 13','online display stays unchanged');
   chess.tick=59.9999999999987;chess.time=0;
-  assert.deepEqual(localMatchRecap(chess,'棋盤戰場'),
-    {identity:'團隊死鬥 · 棋盤戰場',elapsed:'01:00',goal:'先達 13 擊破分'});
+  assert.deepEqual(localMatchRecap(chess,'棋盤戰場',rule),
+    {identity:'團隊死鬥 · 棋盤戰場',elapsed:'01:00',goal:'先達 13 擊殺；1 分鐘到時擊殺數較高者勝'});
+  const next=new Game({mode:'TDM',minutes:1,killTarget:1});
+  assert.notEqual(localBattleRule({mode:next.mode,target:next.target,initialSeconds:next.time}).description,rule.description);
   const flags=new Game({mode:'FLAG_HOLD',mapId:'desk',size:2,flagTarget:2});
   flags.tick=77.4;
   assert.equal(flags.time,null);
   assert.deepEqual(localMatchRecap(flags,'巨型書桌'),
-    {identity:'奪旗 · 巨型書桌',elapsed:'01:17',goal:'先達 2 旗分'});
+    {identity:'奪旗 · 巨型書桌',elapsed:'01:17',goal:'先取得 2 旗分'});
   assert.deepEqual(localMatchRecap({mode:'FFA',tick:20.5,target:null},'巨型書桌'),
-    {identity:'個人死鬥 · 巨型書桌',elapsed:'00:20',goal:'時間到依擊破、死亡與傷害排名'});
+    {identity:'個人死鬥 · 巨型書桌',elapsed:'00:20',goal:'時間到依擊殺、死亡與傷害排名'});
   assert.equal(localMatchRecap({...chess,target:null},'棋盤戰場'),null);
   assert.equal(localMatchRecap({...chess,tick:NaN},'棋盤戰場'),null);
   assert.equal(localMatchRecap({...chess,mode:'__proto__'},'棋盤戰場'),null);
@@ -100,4 +109,25 @@ test('final ten seconds have a single edge from the local clock and stop before 
  assert.equal(crossedLocalClockWarning(10.05,10),true,'exact edge also reports once');
  assert.deepEqual([null,60,10.05,10,9.80,.05,0,-.05].map(roundClockLabel),
   ['不限時','01:00','00:11','00:10','00:10','00:01','00:00','00:00']);
+});
+
+test('crowded TDM live scores keep positions, label genuine leaders and distinguish ties',()=>{
+ const m={mode:'TDM',scores:[0,0,0,0,0,0,0,0],target:200,time:60};
+ const order=Array.from({length:8},(_,i)=>i);
+ const opening=matchScoreboard(m,{team:5}).teamGrid;
+ assert.deepEqual(opening.map(r=>r.team),order);
+ assert.deepEqual(opening.map(r=>r.lead),Array(8).fill(''));
+ assert.equal(opening.find(r=>r.own).team,5);
+ m.scores=[9,10,0,2,17,16,5,0];
+ const one=matchScoreboard(m,{team:5}).teamGrid;
+ assert.deepEqual(one.map(r=>r.team),order);
+ assert.deepEqual(one.filter(r=>r.lead).map(r=>[r.team,r.lead]),[[4,'領先']]);
+ m.scores[5]=17;
+ const shared=matchScoreboard(m,{team:5}).teamGrid;
+ assert.deepEqual(shared.filter(r=>r.lead).map(r=>r.team),[4,5]);
+ assert.ok(shared.filter(r=>r.lead).every(r=>r.lead==='並列領先'));
+ assert.equal(shared.find(r=>r.own).team,5);
+ assert.ok(matchScoreboard(m,{team:5},false).teamGrid.every(r=>!r.own));
+ assert.equal(matchScoreboard({...m,scores:[0,1,2,3]},{team:0}).teamGrid,undefined);
+ assert.equal(matchScoreboard({...m,mode:'FLAG_HOLD',scores:[1,2],target:5},{team:0}).teamGrid,undefined);
 });

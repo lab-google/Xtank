@@ -1,25 +1,35 @@
+import {mountPauseDistance} from './pause-camera-distance.js';
+import {mapDiagramInk} from './map-diagram-ink.js';
 import {blocksPortraitBattle,orientationBattleHold} from './battle-orientation.js';
 import {localPreferencesStorage} from './browser-storage.js';
 import {createChessBoardVisual,createChessBoardEdgeVisual} from './chess-board-visual.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
 import {battleAudio} from './audio.js';
 import {eventAudibility} from './engine-audio.js';
-import {normalizeSensitivity,normalizeVolume,normalizeWheelZoom,wheelZoomLogStep,readInputPreference,saveInputPreference,aimDelta} from './input-preferences.js';
+import {normalizeSensitivity,normalizeVolume,normalizeChannelVolume,normalizeWheelZoom,wheelZoomLogStep,readInputPreference,saveInputPreference,aimDelta} from './input-preferences.js';
+import {browserDisplayMode,requestBrowserDisplayMode} from './battle-display-mode.js';
 import {version as appVersion} from '../package.json';
-import {CAMERA_MODES,CAMERA_VIEWS,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward} from './camera-presets.js';
-import {completedLocalRoom,getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
-import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk} from './team-palette.js';
-import {guestGaragePracticePlan,quickPracticeRules,quickRematchPlan} from './quick-practice.js';
-import {battleSkillEnergy,briefTankAbility,describeBattleSkill} from './tank-ability-brief.js';
+import {CAMERA_MODES,CAMERA_VIEWS,nextPilotCamera,localPauseCameraChoice,cameraPose,clipOverheadCamera,normalizeAimYaw,headingToward,shiftCameraZoom,createPracticeCameraZoom,cutPilotCameraTransition} from './camera-presets.js';
+import {committedLocalRoom,completedLocalRoom,getLocalRoomSettings,normalizeLocalRoomTeams,normalizeLocalRoomBotKinds} from './local-room.js';
+import {TEAM_COLORS,colorHex,normalizeTeamColors,teamMarkerInk,teamScoreMarker} from './team-palette.js';
+import {guestGaragePracticePlan,isGarageTryout,quickPracticeRules,quickRematchPlan} from './quick-practice.js';
+import {battleSkillEnergy,briefTankAbility,describeBattleSkill,skillToggleRule} from './tank-ability-brief.js';
 import {TouchLookTracker} from './touch-look.js';
+import {TouchTriggerTracker} from './touch-trigger.js';
 import {yawAfterPlayerRespawn} from './respawn-aim.js';
+import {localDecisiveElimination,localEliminationRows} from './local-eliminations.js';
 import {isFreshBattleKey,pilotCanAct,pilotRecoveryHud} from './pilot-recovery.js';
+import {shieldRechargeHud} from './shield-recharge.js';
+import {paintPausedRadar} from './paused-radar.js';
 import {createArenaBackdrop} from './world-environment.js';
 import {createReferenceBackdrop,createSeoulSky} from './reference-arena-art.js';
 import {applyMapFinish} from './map-materials.js';
 import {isClassicMap} from './classic-maps.js';
 import {createClassicObstacle,createRailwayMazeVisual} from './classic-map-art.js';
+import {createSeoulGateFacadeMaterial} from './seoul-gate-facade.js';
+import {incomingDamageNotice} from './incoming-damage.js';
 import {createArenaContactShadows} from './arena-contact-shadows.js';
+import {activePilotItemEffects} from './pilot-item-effects.js';
 import {setArenaProfileDetail,arenaProfileGeometries} from './arena-profile-detail.js';
 import {createMapSurfaceDetails} from './map-surface-details.js';
 import {batchStaticBoxes} from './static-box-batch.js';
@@ -28,42 +38,45 @@ import {createNotebookSurface,createDeskNotebookVisual} from './desk-notebook-vi
 import {createDeskLamp,createPencilVisual,createChipVisual,createCapacitorVisual,createResistorVisual} from './arena-props.js';
 import {createMuzzleFlash,visibleCombatEffect,effectStep,muzzleLocalPosition,createExplosionLayers,effectScreenRadius,guardedEffectOpacity} from './combat-fx.js';
 import {readPracticeGear} from './guest-gear.js';
-import {hudItemState} from './hud-item-state.js';
+import {hudEquipmentItemRows,hudItemState} from './hud-item-state.js';
 import {chessBoardTiles,fitMapField} from './map-geometry.js';
 import {radarContact,drawRadarSymbol,drawRadarFlag,drawRadarForwardCue,drawRadarLegend,radarLegendLabel} from './radar-symbols.js';
 import {createChessPieceVisual} from './chess-piece-visuals.js';
-import {frameBudget,renderCadenceMs} from './frame-budget.js';
-import {crossedLocalClockWarning,localClockUrgent,localMatchRecap,localTeamResult,matchScoreboard,roundClockLabel,ROUND_WARNING_SECONDS,teamScoreRows} from './hud-scoreboard.js';
+import {battleRenderMode,frameBudget,renderCadenceMs} from './frame-budget.js';
+import {crossedLocalClockWarning,localClockUrgent,localMatchRecap,localTeamResult,localTeamContributors,matchScoreboard,roundClockLabel,ROUND_WARNING_SECONDS,teamScoreRows} from './hud-scoreboard.js';
 import {NEUTRAL_FLAG_COLOR,NEUTRAL_FLAG_HEM,flagScenePhase,FLAG_CAPTURE_RADIUS,flagHomeBase,flagHomeGuidance,flagObjectiveHud,drawFlagHomeMarker,drawFlagPreviewBase} from './flag-home-base.js';
 import {GRAPHICS_PRESETS,loadGraphicsQuality,saveGraphicsQuality,loadHighContrast,saveHighContrast} from './graphics-settings.js';
-import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,createToggleLatch,createPointerHolds,pauseControlKeys,pilotGuideKeys} from './controls.js';
+import {DEFAULT_BINDINGS,ACTION_LABELS,isAllowedCode,assignBinding,normalizeBindings,loadBindings,saveBindings,displayCode,setPracticeBindingReader,createToggleLatch,createPointerHolds,pauseControlKeys,pilotGuideKeys,createMouseAimCapture} from './controls.js';
 import * as THREE from 'three';
 import './style.css';
 import {equipmentIcon} from './equipment-icon.js';
-import {createTankVisual,animateTankVisual} from './tank-visuals.js';
+import {createTankVisual,animateTankVisual,syncPilotScannerVisual} from './tank-visuals.js';
 import {batchBattleTank} from './battle-tank-batch.js';
 import {setLocalStealthVisual} from './local-stealth-visual.js';
-import {battleIdentity,COMPACT_PILOT_PLATE_HEIGHT,fitOwnNameplate,NAMEPLATE_TEXTURE_WIDTH,
- PILOT_PLATE_HEIGHT,plateWorldScale,tankLabelOccluded} from './battle-nameplate.js';
+import {battleIdentity,COMPACT_PILOT_PLATE_HEIGHT,fitOwnNameplate,contactPlateSightLift,NAMEPLATE_TEXTURE_WIDTH,
+ PILOT_PLATE_HEIGHT,plateLocalScale,tankLabelOccluded} from './battle-nameplate.js';
 import {createProjectileAssetCache} from './projectile-visuals.js';
 import {createProjectileTrail,updateProjectileTrail,trailStyle,recordTrailPoint} from './projectile-trail.js';
-import {localRoomRoster,localRoomSummary,localRoomTeamName} from './local-room.js';
+import {localOpeningPreview,localRoomRoster,localRoomSummary,localRoomTeamName} from './local-room.js';
+import {localBattleRule} from './battle-rule-copy.js';
 import {createStudioReflection} from './tank-surface.js';
 import {placeFirstPersonModel} from './cockpit-framing.js';
 import {OnlineConnection} from './online.js';
 import {battleWeaponKeys,battleWeaponRows,LEGACY_WEAPON_KEYS} from './weapon-loadout.js';
-import {Game, TANKS, WEAPONS, ITEMS, DEFAULT_ITEM_SLOTS, OBSTACLES, MAPS, WIDTH, DEPTH, MAP_SCALE, MAP_SCALE_Z, flagSpawnCandidates, initialTankLayout, projectileVisibleTo} from './simulation.js';
+import {Game, TANKS, WEAPONS, ITEMS, DEFAULT_ITEM_SLOTS, OBSTACLES, MAPS, WIDTH, DEPTH, MAP_SCALE, MAP_SCALE_Z, flagSpawnCandidates, projectileVisibleTo} from './simulation.js';
 
 const el = id => document.getElementById(id);
 el('gameVersion').textContent='ALPHA '+appVersion+' / 單機・LAN・官方 WSS（需部署）';
 // Lobby schematic colors only: the two classic maps must not fall back
 // to the same wood palette. Preserve the world rectangles and preview scale.
-const classicLobbyMapPalette={
- seoul:{ground:'#422d37',structure:'#dfa883',grid:'#ecd0b748'},
- railway:{ground:'#243948',structure:'#abc6d8',grid:'#c1d7ed40'},
-};
+let highContrast=loadHighContrast(localPreferencesStorage());
 function readQuickPractice(){
- return quickPracticeRules(el('quickPracticeBots')?.value,el('quickPracticeMinutes')?.value);
+ return {...quickPracticeRules(el('quickPracticeBots')?.value,el('quickPracticeMinutes')?.value),
+  mode:el('quickPracticeMode')?.value??el('modeSelect').value,mapId:el('mapSelect').value};
+}
+function roomDraftMap(){
+ // The creation form owns its map; old Electron/QA launchers have one map field.
+ return el('lobbyRoomMapPicker')?.value||el('mapSelect').value;
 }
 function selectedLocalRoomTeams(){
  const room=document.querySelector('.lobby-local-room:not([hidden])');
@@ -74,7 +87,9 @@ function selectedLocalRoomTeams(){
 }
 function drawMapPreview(){
  const room=document.querySelector('.lobby-local-room'),local=room&&!room.hidden?getLocalRoomSettings(room):null;
- const canvas=el('mapPreview'),id=local?.mapId??el('mapSelect')?.value??'desk';
+ const creating=Boolean(document.querySelector('.lobby-create:not([hidden])'));
+ const quick=!creating&&el('quickPracticeBots')?readQuickPractice():null;
+ const canvas=el('mapPreview'),id=local?.mapId??(creating?roomDraftMap():quick?.mapId??el('mapSelect')?.value)??'desk';
  if(!canvas||!MAPS[id])return;
  el('mapPreviewTitle').textContent=MAPS[id].name+'（俯視障礙示意）';
  const ctx=canvas.getContext('2d');if(!ctx)return;
@@ -84,46 +99,47 @@ function drawMapPreview(){
  if(canvas.height!==previewHeight*previewScale)canvas.height=previewHeight*previewScale;
  ctx.setTransform(previewScale,0,0,previewScale,0,0);
  const {scale,width:w,height:h,left,top}=fitMapField(previewWidth,previewHeight,WIDTH,DEPTH);
- ctx.fillStyle='#182d45';ctx.fillRect(0,0,previewWidth,previewHeight);
+ const palette=mapDiagramInk('preview',id,highContrast);
+ ctx.fillStyle=palette.margin;ctx.fillRect(0,0,previewWidth,previewHeight);
  ctx.save();
  ctx.translate(left,top);
  ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
- const palette=classicLobbyMapPalette[id];
- ctx.fillStyle=palette?.ground??(id==='chess'?'#e1d5bc':id==='circuit'?'#183b3c':'#735844');
+ ctx.fillStyle=palette.ground;
  ctx.fillRect(0,0,w,h);
  if(id==='chess')for(const tile of chessBoardTiles(WIDTH,DEPTH)){
-  ctx.fillStyle=tile.dark?'#45576b':'#ecdfc7';
+  ctx.fillStyle=tile.dark?palette.darkTile:palette.lightTile;
   ctx.fillRect((tile.x-tile.size/2)*scale,(tile.z-tile.size/2)*scale,tile.size*scale,tile.size*scale);
  }
- ctx.strokeStyle=palette?.grid??'#f2e5d955';ctx.lineWidth=.5;
+ ctx.strokeStyle=palette.grid;ctx.lineWidth=.5;
  for(let x=0;x<=WIDTH;x+=8){ctx.beginPath();ctx.moveTo(x*scale,0);ctx.lineTo(x*scale,h);ctx.stroke();}
  for(let z=0;z<=DEPTH;z+=8){ctx.beginPath();ctx.moveTo(0,z*scale);ctx.lineTo(w,z*scale);ctx.stroke();}
- ctx.fillStyle=palette?.structure??(id==='circuit'?'#74d4bb':'#293d50');
+ ctx.fillStyle=palette.structure;
  for(const obstacle of MAPS[id].obstacles){
   ctx.beginPath();
   if(obstacle.type==='circle')ctx.ellipse(obstacle.x*scale,obstacle.z*scale,obstacle.r*scale,obstacle.r*scale,0,0,Math.PI*2);
   else ctx.rect(obstacle.x1*scale,obstacle.z1*scale,(obstacle.x2-obstacle.x1)*scale,(obstacle.z2-obstacle.z1)*scale);
   ctx.fill();
  }
- const mode=local?.mode??el('modeSelect').value;
+ const mode=local?.mode??quick?.mode??el('modeSelect').value;
  const isFlag=mode==='FLAG_HOLD';
- const showBases=isFlag&&(Boolean(local)||!el('serverAddress').value.trim());
+ const externalDraft=!local&&!quick&&Boolean(el('serverAddress').value.trim());
+ const showBases=isFlag&&!externalDraft;
  let previewOwnTeam=null;
  const spawnLegend=el('mapPreviewSpawnLegend'),ownLegend=el('mapPreviewOwnLegend');
  if(ownLegend)ownLegend.hidden=true;
- const quick=el('quickPracticeBots')?readQuickPractice():null;
  const size=local?.capacity??quick?.capacity??Number(el('roomCapacity').value);
  const teamCount=local?.teamCount??quick?.teamCount??Number(el('roomTeamCount').value);
- if(!local&&el('serverAddress').value.trim()){
+ if(externalDraft){
   spawnLegend.textContent='線上房間的出生位置由伺服器決定。';
  }else{
   try{
-   const teamAssignments=mode==='FFA'||!room?null:room.hidden?
-     localRoomRoster({capacity:size,mode,teamCount}).map(seat=>seat.team):selectedLocalRoomTeams();
-   const {seats}=initialTankLayout({mode,size,teamCount,teamAssignments});
+   const source=local?'room':creating?'draft':quick?'quick':'legacy';
+   const {seats,own}=localOpeningPreview({mode,size,teamCount,source,
+    assignments:local?selectedLocalRoomTeams():null});
    spawnLegend.textContent=mode==='FFA'?'AI 練習開局出生點（非重生點）；數字是席位。':
      'AI 練習開局出生點（非重生點）；數字是隊伍。';
    if(!local&&quick)spawnLegend.textContent+='快速練習共 '+size+' 台（你和 '+(size-1)+' 台 AI）。';
+   if(creating&&!local)spawnLegend.textContent+='這個房間共 '+size+' 席。';
    const teamPalette=local&&mode!=='FFA'?normalizeTeamColors(local.teamColors):null;
    seats.forEach(({x,z,team},i)=>{
     const sx=x*scale,sz=z*scale;
@@ -132,7 +148,6 @@ function drawMapPreview(){
     ctx.fillStyle=teamPalette?teamMarkerInk(teamPalette[team]):'#091923';ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText(String(mode==='FFA'?i+1:team+1),sx,sz);
    });
-   const own=local?seats.find(seat=>seat.id==='player'):null;
    if(own&&ownLegend){
     previewOwnTeam=own.team;
     const sx=own.x*scale,sz=own.z*scale;
@@ -170,7 +185,7 @@ function drawMapPreview(){
  canvas.setAttribute('aria-label',isFlag?'地圖障礙、開局出生位置、旗幟可能出現的位置'+(showBases?'與兩隊基地':'')+'預覽':'地圖障礙與開局出生位置預覽');
  ctx.restore();
 }
-for(const id of ['mapSelect','modeSelect','roomCapacity','roomTeamCount','quickPracticeBots'])el(id)?.addEventListener('change',drawMapPreview);
+for(const id of ['mapSelect','quickPracticeMode','lobbyRoomMapPicker','modeSelect','roomCapacity','roomTeamCount','quickPracticeBots'])el(id)?.addEventListener('change',drawMapPreview);
 el('serverAddress')?.addEventListener('input',drawMapPreview);
 document.addEventListener('change',event=>{if(event.target.matches('select[data-local-team]'))drawMapPreview();});
 document.addEventListener('xtank-local-room-layout',drawMapPreview);
@@ -378,8 +393,9 @@ function buildLevel(mapId,obstacles){
     levelGroup.add(createChessBoardEdgeVisual(WIDTH,DEPTH));
   }
   if(mapId==='railway')levelGroup.add(createRailwayMazeVisual(obstacles));
+  const seoulGateFacade=mapId==='seoul'?createSeoulGateFacadeMaterial():null;
   for(const o of mapId==='railway'?[]:obstacles){
-    if(isClassicMap(mapId)){const root=createClassicObstacle(mapId,o);if(mapId==='seoul')batchStaticBoxes(root,{includeShadowCasters:true});levelGroup.add(root);continue;}
+    if(isClassicMap(mapId)){const root=createClassicObstacle(mapId,o,o.style==='gate'?seoulGateFacade:null);if(mapId==='seoul')batchStaticBoxes(root,{includeShadowCasters:true});levelGroup.add(root);continue;}
     if(mapId==='desk'&&o.name==='lamp'){levelGroup.add(createDeskLamp(o));continue;}
     if(mapId==='desk'&&o.name.includes('pencil')){levelGroup.add(createPencilVisual(o));continue;}
     if(mapId==='circuit'&&o.name.includes('chip')){levelGroup.add(createChipVisual(o));continue;}
@@ -452,6 +468,7 @@ let officialRound=false,roundSettlementSaved=false;
 const keyboard = new Set();
 let bindings;
 try{bindings=loadBindings(localPreferencesStorage())}catch{bindings={...DEFAULT_BINDINGS}}
+setPracticeBindingReader(()=>bindings);
 let waitingForBinding=null;
 let pendingCloudBindings=Promise.resolve();
 const coarsePilotPointer=matchMedia('(pointer: coarse)');
@@ -478,6 +495,7 @@ function syncBattleRotation(){
  if(rotationLobbyHint)rotationLobbyHint.hidden=!rotationBlocked;
  const open=rotationBlocked&&(active||rotationPromptRequested);
  if(open){
+  if(el('pauseRadar')?.open)el('pauseRadar').close();
   const text=!active?'轉成橫向後，再按開始對戰。':online
    ?'伺服器上的對戰仍在進行。橫拿手機後可恢復操作。'
    :'這場練習與時間已保留。橫拿手機後可繼續。';
@@ -611,7 +629,7 @@ renderBindings();
 const abilityInput=createToggleLatch();
 let mouseFireHeld=false,fireQueued=false, itemQueue=0, mouseX=innerWidth*.5,mouseY=innerHeight*.53, selectedWeapon=0,selectedItem=1;
 const fireKey=code=>code===bindings.fire||(['ControlLeft','ControlRight'].includes(code)&&['Space','ControlLeft'].includes(bindings.fire)&&!Object.entries(bindings).some(([a,k])=>a!=='fire'&&k===code));
-const touchFirePointers=new Set();
+const touchFirePointers=new TouchTriggerTracker();
 const touchMovePointers=createPointerHolds();
 const movementActions=new Set(['forward','backward','left','right']);
 const touchMovementButtons=[...document.querySelectorAll('#touchControls .touch-pad [data-touch]')];
@@ -637,11 +655,22 @@ const cameraRaycaster=new THREE.Raycaster();
 // tab. It never replaces the fresh-page or network-round chase default.
 let practiceCameraMode=CAMERA_MODES[0];
 let cameraMode=practiceCameraMode;
-let cameraZoom=1,cameraZoomTarget=1;
+const practiceCameraZoom=createPracticeCameraZoom();
+// Keep the existing shared online distance and easing, even when a player
+// last used a local view. Do not change any multiplayer control behavior.
+let sharedCameraZoom=1,sharedCameraZoomTarget=1;
 function scaleCameraDistance(logScale){
- if(cameraMode===4)return;
- cameraZoomTarget=Math.max(.55,Math.min(2,cameraZoomTarget*Math.exp(logScale)));
+ if(!CAMERA_VIEWS[cameraMode].zoomable)return;
+ sharedCameraZoomTarget=shiftCameraZoom(sharedCameraZoomTarget,logScale);
+ if(!online)practiceCameraZoom.adjust(cameraMode,logScale);
 }
+// Expose the live view's target, never a second slider state. The frozen
+// local simulation and the normal zoom easing do not run in this handler.
+const refreshPauseDistance=mountPauseDistance(el('pauseCameraDistance'),()=>{
+ if(!match||!paused||online||spectating||resultShown||rotationBlocked||contextLost||!CAMERA_MODES.includes(cameraMode))return null;
+ return {fixed:cameraMode===4,target:cameraMode===4?null:practiceCameraZoom.target(cameraMode)};
+},value=>{practiceCameraZoom.setTarget(cameraMode,value);});
+el('pauseSettings').addEventListener('toggle',()=>{if(el('pauseSettings').open)refreshPauseDistance();});
 function adjustCameraZoom(direction){scaleCameraDistance(direction*.12);}
 function sampleTouchZoom(){
  const step=touchLook.takePinchLogScale();
@@ -666,20 +695,26 @@ function clearBattleInput(){
  clearFireInput();itemQueue=0;abilityInput.clear();touchLook.reset();
 }
 function setPauseResumeGraphicsWait(waiting){
+ if(el('pauseSettings').open)refreshPauseDistance();
  const resume=el('resumeButton');
  resume.disabled=waiting;
  resume.textContent=waiting?'等待 3D 恢復':'繼續對戰';
+ const radarOpen=el('pauseRadarOpen');
+ if(radarOpen)radarOpen.hidden=waiting||Boolean(online)||spectating;
 }
-function setBattlePaused(value){
+function setBattlePaused(value,reason=''){
  if(!match||resultShown)return;
  if((contextLost||rotationBlocked)&&!value)return;
  const menu=el('pauseBadge'),focusInMenu=menu.contains(document.activeElement);
  const waitingForGraphics=contextLost&&!online;
  paused=Boolean(value);clearBattleInput();battleAudio.stopDrive();menu.hidden=!paused;
+ if(!paused&&el('pauseRadar')?.open)el('pauseRadar').close();
  if(paused&&document.pointerLockElement)document.exitPointerLock();
  setPauseResumeGraphicsWait(waitingForGraphics);
- el('pauseTitle').textContent=waitingForGraphics?'3D 顯示暫時中斷':online?'選單 · 連線對局持續進行':'暫停中';
+ el('pauseTitle').textContent=waitingForGraphics?'3D 顯示暫時中斷':online?'選單 · 連線對局持續進行':
+  reason==='window-unfocused'?'視窗已失焦 · 單機練習暫停中':'暫停中';
  updatePausePilotHint();
+ syncPauseCameraChoices();
  if(paused&&!focusInMenu&&!waitingForGraphics)el('resumeButton').focus({preventScroll:true});
  if(!paused&&focusInMenu)renderer.domElement.focus({preventScroll:true});
 }
@@ -703,35 +738,55 @@ function updateCameraBindingBadge(){
   (coarsePilotPointer.matches?'':' · '+displayCode(bindings.camera)+' 切換視角');
  if(badge.textContent!==next)badge.textContent=next;
 }
+function syncPauseCameraChoices(){
+ const group=el('pauseCameraChoices');
+ if(!group)return;
+ group.hidden=!match||!paused||Boolean(online)||resultShown;
+ for(const option of group.querySelectorAll('[data-battle-camera]')){
+  option.setAttribute('aria-pressed',String(Number(option.dataset.battleCamera)===cameraMode));
+  option.disabled=Boolean(contextLost);
+ }
+}
 function showCameraMode(){
- const label=CAMERA_VIEWS[cameraMode].name;
+ const view=CAMERA_VIEWS[cameraMode];
  updateCameraBindingBadge();
- el('touchCameraButton')?.setAttribute('aria-label','切換視角，目前為'+label+(cameraMode===4?'，視距固定':'；可在戰場雙指縮放'));
- const zoomHint=el('touchCameraZoomHint');if(zoomHint)zoomHint.textContent=cameraMode===4?'固定視距':'雙指縮放';
+ el('touchCameraButton')?.setAttribute('aria-label','切換視角，目前為'+view.name+(view.zoomable?'；可在戰場雙指縮放':'，視距固定'));
+ const shortLabel=el('touchCameraModeLabel');if(shortLabel)shortLabel.textContent=view.shortName;
+ const zoomHint=el('touchCameraZoomHint');if(zoomHint)zoomHint.textContent=view.zoomable?'雙指縮放':'固定視距';
  if(firstPersonModel)firstPersonModel.visible=cameraMode===4;
  document.body.classList.toggle('xtank-first-person',cameraMode===4);
+ if(paused&&el('pauseSettings').open)refreshPauseDistance();
+ syncPauseCameraChoices();
 }
-function cycleCamera(){
+function choosePilotCamera(next){
+ if(!CAMERA_MODES.includes(next)||next===cameraMode)return;
  touchLook.reset();
- cameraMode=CAMERA_MODES[(CAMERA_MODES.indexOf(cameraMode)+1)%CAMERA_MODES.length];
+ cameraMode=next;
  if(match&&!online)practiceCameraMode=cameraMode;
  fpsYaw=normalizeAimYaw(match?.tanks?.[0]?.aimYaw??fpsYaw);
  showCameraMode();
 }
+function cycleCamera(){choosePilotCamera(nextPilotCamera(cameraMode));}
+const battleCameraMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+let lastRenderedCameraMode=null;
 function updateFollowCamera(player,dt,snap=false){
+ const cut=snap||cutPilotCameraTransition(lastRenderedCameraMode,cameraMode,battleCameraMotion?.matches);
+ lastRenderedCameraMode=cameraMode;
  if(cameraMode<0){
   camera.position.lerp(new THREE.Vector3(player.x,17,player.z+17),Math.min(1,dt*4.7));
   cameraTarget.lerp(new THREE.Vector3(player.x,.85,player.z),Math.min(1,dt*5.2));
   camera.lookAt(cameraTarget);
   return;
  }
- cameraZoom+=(cameraZoomTarget-cameraZoom)*(snap?1:1-Math.exp(-Math.max(dt,.001)*18));
- const pose=cameraPose({...player,aimYaw:fpsYaw},cameraMode,cameraMode===3?{...cameraArena,obstacles:match?.obstacles}:cameraArena,cameraZoom);
+ const zoomBlend=snap?1:1-Math.exp(-Math.max(dt,.001)*18);
+ sharedCameraZoom+=(sharedCameraZoomTarget-sharedCameraZoom)*zoomBlend;
+ const zoom=online?sharedCameraZoom:practiceCameraZoom.sample(cameraMode,zoomBlend);
+ const pose=cameraPose({...player,aimYaw:fpsYaw},cameraMode,cameraMode===3?{...cameraArena,obstacles:match?.obstacles}:cameraArena,zoom);
  const desired=new THREE.Vector3(pose.position.x,pose.position.y,pose.position.z);
  const target=new THREE.Vector3(pose.target.x,pose.target.y,pose.target.z);
- cameraTarget.lerp(target,snap?1:Math.min(1,dt*5.2));
+ cameraTarget.lerp(target,cut?1:Math.min(1,dt*5.2));
  if(cameraMode===4||cameraMode===3){camera.position.copy(desired);cameraTarget.copy(target);camera.lookAt(target);return;}
- camera.position.lerp(desired,snap?1:Math.min(1,dt*7));
+ camera.position.lerp(desired,cut?1:Math.min(1,dt*7));
  // Clamp the frame after smoothing too: an interpolated camera can enter
  // a solid even when its nominal pose and eventual endpoint are clear.
  const safe=clipOverheadCamera(player,camera.position,match?.obstacles);
@@ -784,6 +839,7 @@ function updateNameplate(sprite,t,identity,compact=false){
  sprite.material.map.needsUpdate=true;
 }
 const labelPositionScratch=new THREE.Vector3(),labelViewScratch=new THREE.Vector3(),labelNdcScratch=new THREE.Vector3();
+const labelParentScale=new THREE.Vector3();
 function placeBattleNameplates(){
  if(!match)return;
  camera.updateMatrixWorld();
@@ -817,11 +873,14 @@ function placeBattleNameplates(){
   }
   if(!layout)continue;
   const {width:pixelWidth,height:pixelHeight,compact}=layout;
-  const scale=plateWorldScale(depth,camera.getEffectiveFOV(),height,pixelWidth,pixelHeight);
+  const lift=self||online?0:contactPlateSightLift(sx,sy,pixelWidth,pixelHeight,aim);
+  if(lift===null)continue;
+  model.getWorldScale(labelParentScale);
+  const scale=plateLocalScale(depth,camera.getEffectiveFOV(),height,pixelWidth,pixelHeight,labelParentScale.x,labelParentScale.y);
   if(!scale)continue;
   updateNameplate(plate,t,identity,compact);
-  const left=sx-pixelWidth/2,right=sx+pixelWidth/2,top=sy-pixelHeight,bottom=sy;
-  candidates.push({plate,identity,depth,scale,left,right,top,bottom,sx,sy,pixelWidth,pixelHeight});
+  const left=sx-pixelWidth/2,right=sx+pixelWidth/2,bottom=sy-lift,top=bottom-pixelHeight;
+  candidates.push({plate,identity,depth,scale,left,right,top,bottom,sx,sy,pixelWidth,pixelHeight,lift});
  }
  // Avoid stacked unreadable labels: prefer one's own label, then targets
  // closest to the aiming point. Never detach a label from its actual tank.
@@ -829,6 +888,9 @@ function placeBattleNameplates(){
  const placed=[];
  for(const p of candidates){
   if(placed.some(q=>p.left<q.right+4&&p.right>q.left-4&&p.top<q.bottom+3&&p.bottom>q.top-3))continue;
+  // A negative center.y lifts the unchanged, depth-tested sprite above its
+  // projected anchor. Its rendered bounds are the same bounds reserved here.
+  p.plate.center.y=-p.lift/p.pixelHeight;p.plate.userData.sightLift=p.lift;
   p.plate.scale.set(p.scale.width,p.scale.height,1);p.plate.visible=true;
   p.plate.userData.screenRect={x:p.left,y:p.top,width:p.pixelWidth,height:p.pixelHeight};
   placed.push(p);
@@ -918,9 +980,28 @@ const homeZone=new THREE.Mesh(new THREE.RingGeometry(FLAG_CAPTURE_RADIUS-.55,FLA
 homeZone.rotation.x=-Math.PI/2;
 homeZone.visible=false;
 scene.add(homeZone);
+let eliminationRows=[];
+const eliminationNodes=new Map();
+function syncLocalEliminations(rows=[]){
+ const feed=el('localEliminationFeed');
+ if(feed){
+  for(const [row,node] of eliminationNodes)if(!rows.includes(row)){
+   node.remove();eliminationNodes.delete(row);
+  }
+  for(const row of rows)if(!eliminationNodes.has(row)){
+   const node=document.createElement('div');
+   node.dataset.own=row.own;
+   node.textContent=row.text;
+   eliminationNodes.set(row,node);
+   feed.append(node);
+  }
+ }
+ eliminationRows=rows;
+}
 function clearModels(){
+  syncLocalEliminations();
   clearTimeout(hitMarkerTimer);lastHitText='';lastHitUntil=0;el('hitMarker').hidden=true;
-  incomingHitUntil=0;el('incomingHitNotice').hidden=true;
+  clearIncomingHit();
   // Remove transient children before releasing their host tank meshes.
   for(const p of sparks)removeAndRelease(p.mesh);
   for(const m of models.values())removeAndRelease(m);
@@ -935,10 +1016,13 @@ function selectedLocalRoomBots(){
  if(!local)return null;
  return normalizeLocalRoomBotKinds([...room.querySelectorAll('select[data-local-tank]')].map(select=>select.value),local);
 }
+const localRoomByMatch=new WeakMap();
 let lastQuickPractice=null;
+const returningToGarage=()=>!online&&isGarageTryout(lastQuickPractice);
+const localRuleByMatch=new WeakMap();
 function start({quickPractice=false,quickPlan=null}={}){
   const isQuick=quickPractice||Boolean(quickPlan);
-  if(!requireBattleLandscape()||contextLost||(isQuick&&document.querySelector('.lobby-local-room:not([hidden])')))return;
+  if(!requireBattleLandscape()||contextLost||(isQuick&&document.querySelector('.lobby-create:not([hidden]),.lobby-local-room:not([hidden])')))return;
   el('startupWarning').hidden=true;
   const vehicle=window.xtankAccount?.getActiveVehicle?.();if(!vehicle&&!window.xtankAccount?.isQaGuest?.())return window.xtankAccount?.show?.();
   el('battleChat').hidden=true;
@@ -955,6 +1039,9 @@ function start({quickPractice=false,quickPlan=null}={}){
       ...(quickPractice?readQuickPractice():{})};
     const selectedTank=quickPlan?.selectedTank??(!vehicle?local?.tankKind:null)??el('tankSelect').value;
     match=new Game({mode:config.mode,selectedTank,mapId:config.mapId,seed:Date.now()>>>0,size:Number(config.capacity),minutes:Number(config.minutes),flagTarget:Number(config.flagTarget),killTarget:Number(config.killTarget),teamCount:Number(config.teamCount),teamAssignments:selectedLocalRoomTeams(),botKinds:selectedLocalRoomBots()});
+    // Capture the initialized match's real limit, not a mutable form or countdown.
+    localRuleByMatch.set(match,localBattleRule({mode:match.mode,target:match.target,initialSeconds:match.time}));
+    if(local) localRoomByMatch.set(match,room);
     // Rematch uses the game that just ended, not the hidden room defaults.
     lastQuickPractice=isQuick?{...config,selectedTank}:null;
     activeTeamColors=normalizeTeamColors(config.teamColors);
@@ -1022,8 +1109,8 @@ function goHome({keepLocalRoom=null}={}){
   online?.close();online=null;networkSlot=null;networkRoomId=null;officialWeaponAllowlist=null;
   officialRound=false;roundSettlementSaved=false;
   el('networkLobby').hidden=true;if(el('localRoomPanel'))el('localRoomPanel').hidden=true;
-  // All ordinary exits still discard the custom room. Only the explicit
-  // result action keeps its existing settings and seat editor in place.
+  // Ordinary exits discard the custom room. Explicit return-to-room
+  // actions keep its committed settings and seat editor in place.
   const authenticatedRoom=document.querySelector('.lobby-local-room');
   if(authenticatedRoom&&authenticatedRoom!==keepLocalRoom)authenticatedRoom.hidden=true;
   const createPanel=document.querySelector('.lobby-create');
@@ -1034,6 +1121,15 @@ function goHome({keepLocalRoom=null}={}){
   if(contextLost)el('startupWarning').hidden=false;
   if(document.pointerLockElement)document.exitPointerLock();
   syncBattleRotation();
+}
+function returnToBattleEntry(){
+ const garage=returningToGarage();
+ goHome();
+ if(!garage)return false;
+ // Reopen the existing user-facing garage entry, not a second account or lobby state.
+ el('hubGarageButton').click();
+ el('xtankGuestGaragePractice')?.focus();
+ return true;
 }
 function muzzleFlash(color,x,z,yaw,size=.2,model=null){
  const mount=(parent,position,angle,scale)=>{
@@ -1096,7 +1192,13 @@ function blastCloud(x,z,power=1,y=.45){
     sparks.push({mesh,life,total:life,opacity:.24,smoke:true,coverageGuard:true,velocity:new THREE.Vector3(Math.cos(a)*.32,.45+i*.09,Math.sin(a)*.32)});
   }
 }
-let hitMarkerTimer,lastHitText='',lastHitUntil=0,incomingHitUntil=0;
+let hitMarkerTimer,lastHitText='',lastHitUntil=0,incomingHitUntil=0,incomingHitDisplay=null;
+function clearIncomingHit(){
+ incomingHitUntil=0;incomingHitDisplay=null;
+ const notice=el('incomingHitNotice');
+ notice.hidden=true;delete notice.dataset.hitLayer;
+ if(notice.textContent!=='受到攻擊')notice.textContent='受到攻擊';
+}
 function handleEvents(events){
   for(const e of events){
     const effectStart=sparks.length;
@@ -1193,9 +1295,12 @@ function handleEvents(events){
     }
     // A brief event needs to outlive the next normal HUD refresh. Keep
     // incoming damage independent of the selected skill or outgoing hits.
-    if(e.type==='hit'&&e.id==='player'&&!spectating&&e.damage>0)incomingHitUntil=performance.now()+1600;
+    if(e.type==='hit'&&e.id==='player'&&!spectating&&e.damage>0){
+      incomingHitUntil=performance.now()+1600;
+      incomingHitDisplay=online?null:incomingDamageNotice(e);
+    }
     if(e.type==='death'&&e.id==='player'&&!spectating){
-      incomingHitUntil=0;
+      clearIncomingHit();
       clearBattleInput();lastPilotRespawnTick=null;
     }
     const bornAt=performance.now();
@@ -1225,9 +1330,13 @@ function viewUpdate(dt){
   if(!match||!match.tanks.length)return;
   // First-person cockpit is animated using the same weapon cooldown as the outside model.
   const playerTank=match.tanks[0];
+  const localScannerCue=!online&&!spectating&&!resultShown&&!match.ended;
   if(firstPersonModel&&firstPersonKind===playerTank.kind){
     setLocalStealthVisual(firstPersonModel,!spectating&&playerTank.alive&&playerTank.kind==='S'&&playerTank.abilityTime>0);
-    if(firstPersonModel.visible)animateTankVisual(firstPersonModel,playerTank,dt,performance.now()/1000);
+    if(firstPersonModel.visible){
+     syncPilotScannerVisual(firstPersonModel,playerTank,localScannerCue&&playerTank.id==='player');
+     animateTankVisual(firstPersonModel,playerTank,dt,performance.now()/1000);
+    }
   }
   for(const t of match.tanks){
     let m=models.get(t.id);
@@ -1235,12 +1344,20 @@ function viewUpdate(dt){
     m.visible=t.alive&&!(cameraMode===4&&t.id==='player');
     const snap=!m.userData.motionReady||!t.alive||Math.hypot(m.position.x-t.x,m.position.z-t.z)>4;
     const blend=snap?1:1-Math.exp(-Math.max(dt,.001)*26);
-    m.position.x+=(t.x-m.position.x)*blend;m.position.y=.04;m.position.z+=(t.z-m.position.z)*blend;
-    m.rotation.y+=normalizeAimYaw(t.yaw-m.rotation.y)*blend;
+    const dx=(t.x-m.position.x)*blend,dz=(t.z-m.position.z)*blend;
+    const turn=normalizeAimYaw(t.yaw-m.rotation.y)*blend,midYaw=m.rotation.y+turn*.5;
+    m.position.x+=dx;m.position.y=.04;m.position.z+=dz;
+    m.rotation.y+=turn;
     const turret=m.userData.turret;turret.rotation.y+=normalizeAimYaw(t.aimYaw-t.yaw-turret.rotation.y)*blend;
     m.userData.motionReady=t.alive;
     setLocalStealthVisual(m,!spectating&&t.id==='player'&&t.alive&&t.kind==='S'&&t.abilityTime>0);
-    animateTankVisual(m,t,dt,performance.now()/1000);
+    // Drive visible track contact from the rendered chassis step, not a
+    // velocity-time estimate. Respawn and reconciliation snaps do not roll.
+    const drive=m.userData.trackDrives?.length?{
+     distance:snap?0:-dx*Math.sin(midYaw)-dz*Math.cos(midYaw),turn:snap?0:turn
+    }:null;
+    syncPilotScannerVisual(m,t,localScannerCue&&t.id==='player');
+    animateTankVisual(m,t,dt,performance.now()/1000,drive);
     m.userData.teamRing.material.color.setHex(identityFor(t).color);
     const effectRing=m.userData.effectRing;
     if(effectRing){
@@ -1357,8 +1474,13 @@ function tick(dt){
     // when a slow renderer delays the rest of the expensive HUD update.
     if(match.ended||Math.ceil(previousTime)!==Math.ceil(match.time))
       syncRoundClock(roundClockLabel(match.time),!match.ended&&localClockUrgent(match.time));
-    if(match.ended)showResult();
-    else if(crossedLocalClockWarning(previousTime,match.time))battleAudio.roundClockWarning();
+    const rows=eliminationRows.length||events.some(event=>event.type==='death')?
+      localEliminationRows(eliminationRows,events,match):eliminationRows;
+    if(match.ended)showResult(localDecisiveElimination(rows,match));
+    else{
+      if(rows!==eliminationRows)syncLocalEliminations(rows);
+      if(crossedLocalClockWarning(previousTime,match.time))battleAudio.roundClockWarning();
+    }
   }
 }
 function markOwnTeam(node){
@@ -1366,16 +1488,44 @@ function markOwnTeam(node){
   const tag=document.createElement('small');tag.className='own-team-tag';tag.textContent='我方';
   return tag;
 }
-function renderResultTeams(rows,mode,details){
+function renderResultTeams(rows,mode,details,localRule=null){
   const board=el('resultTeamScores'),summary=el('resultTeamDetails');
   board.hidden=!rows.length;summary.hidden=!details;summary.textContent=details;
-  el('resultTeamUnit').textContent=mode==='FLAG_HOLD'?'旗分':'擊破分';
-  board.querySelector('tbody').replaceChildren(...rows.map(row=>{
+  el('resultTeamUnit').textContent=localRule?.unit??(mode==='FLAG_HOLD'?'旗分':'擊破分');
+  const tbody=board.querySelector('tbody');let expanded=null;
+  const collapse=()=>{if(!expanded)return;expanded.detail.remove();expanded.button.setAttribute('aria-expanded','false');expanded=null;};
+  tbody.replaceChildren(...rows.map(row=>{
     const tr=document.createElement('tr');tr.dataset.team=row.team;
     const rank=document.createElement('td');rank.textContent=row.rank;
     const label=document.createElement('th');label.scope='row';label.textContent=row.label;
     const points=document.createElement('td');points.textContent=row.points;
+    if(!online&&mode==='TDM')label.prepend(teamScoreMarker(row.team,activeTeamColors));
     if(row.own)label.append(markOwnTeam(tr));
+    const pilots=!online&&!spectating?localTeamContributors(match,row.team):[];
+    if(pilots.length){
+      const button=document.createElement('button');button.type='button';button.className='result-team-toggle';button.dataset.resultTeam=String(row.team);
+      button.setAttribute('aria-label','查看'+row.label+'的成員戰績');button.setAttribute('aria-expanded','false');
+      // Keep the original team label, palette, own-team mark and summary in
+      // place. The active team alone is expanded, immediately after its row.
+      while(label.firstChild)button.append(label.firstChild);label.append(button);
+      button.addEventListener('click',()=>{
+       const closing=expanded?.button===button;collapse();if(closing)return;
+       const detail=document.createElement('tr');detail.dataset.teamBreakdown=String(row.team);
+       const cell=detail.insertCell();cell.colSpan=3;
+       const table=document.createElement('table');table.className='result-team-roster';table.setAttribute('aria-label',row.label+'的成員戰績');
+       const head=table.createTHead().insertRow();
+       for(const title of ['駕駛','擊破','被擊破','助攻','傷害']){const th=document.createElement('th');th.scope='col';th.textContent=title;head.append(th);}
+       const body=table.createTBody();
+       for(const pilot of pilots){
+        const line=body.insertRow();line.dataset.pilot=pilot.id;
+        const name=document.createElement('th');name.scope='row';name.textContent=pilot.name;
+        if(pilot.own){line.dataset.ownPlayer='';const me=document.createElement('small');me.className='own-team-tag';me.textContent='我';name.append(me);}
+        line.append(name);
+        for(const stat of [pilot.kills,pilot.deaths,pilot.assists,pilot.damage])line.insertCell().textContent=stat;
+       }
+       cell.append(table);tr.after(detail);button.setAttribute('aria-expanded','true');expanded={button,detail};
+      });
+    }
     tr.append(rank,label,points);return tr;
   }));
 }
@@ -1391,9 +1541,19 @@ function hideBattleResult(){
   dialog.hidden=true;
   el('resultBackToAiRoom').hidden=true;
 }
+function activeRoomSource(){
+ return {panel:localRoomByMatch.get(match),online,spectating};
+}
 function resultLocalRoom(){
- return completedLocalRoom({panel:document.querySelector('.lobby-local-room'),
-  ended:resultShown&&match?.ended,online,spectating});
+ return completedLocalRoom({ended:resultShown&&match?.ended,...activeRoomSource()});
+}
+function pausedLocalRoom(){
+ return paused&&!resultShown&&match&&!match.ended?committedLocalRoom(activeRoomSource()):null;
+}
+function returnToAiRoom(room){
+ if(!room)return;
+ goHome({keepLocalRoom:room});
+ room.querySelector('#localRoomEditSummary')?.focus();
 }
 function guestQuickRematch(choice){
  const account=window.xtankAccount;
@@ -1406,41 +1566,59 @@ function showQuickRematchChoice(){
  if(!plan){select.replaceChildren();return;}
  select.replaceChildren(...Array.from(el('tankSelect').options,option=>option.cloneNode(true)));
  select.value=plan.current.kind;
+ el('quickRematchHelp').textContent=returningToGarage()?
+  '地圖、隊伍與勝利條件不變；改選車型只用於這次試開，不會換掉機庫的出戰車。':
+  '地圖、隊伍與勝利條件不變；開始再戰才換車。';
  updateQuickRematchStats(plan);
 }
 function updateQuickRematchStats(plan){
  for(const [id,prefix,stats] of [['quickRematchBaseStats','本場',plan.current],['quickRematchTankStats','再戰',plan.next]]){
   const row=el(id),values=[prefix+' '+stats.kind+'-TANK',stats.hp,stats.shield,stats.speed];
   for(let i=0;i<values.length;i++)row.cells[i].textContent=values[i];
+  const skill=row.cells[4];
+  skill.querySelector('strong').textContent=stats.ability?.name??'無';
+  skill.querySelector('small').textContent=stats.ability?.effect??'';
  }
+ el('quickRematchEnergyRule').textContent=skillToggleRule();
 }
-function showResult(){
+function showResult(decisiveElimination=''){
   if(!match||resultShown)return;
+  syncLocalEliminations();
+  const decisive=el('resultLastElimination');
+  if(decisive){
+   decisive.textContent=decisiveElimination?'決勝一擊：'+decisiveElimination:'';
+   decisive.hidden=!decisiveElimination;
+  }
   el('pauseBadge').hidden=true;
-  resultShown=true;paused=true;syncBattleRotation();clearBattleInput();syncPilotRecovery();el('incomingHitNotice').hidden=true;battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
+  resultShown=true;paused=true;syncBattleRotation();clearBattleInput();syncPilotRecovery();clearIncomingHit();battleAudio.stopDrive();if(document.pointerLockElement)document.exitPointerLock();
+  syncPilotScannerVisual(models.get('player'),null,false);
+  syncPilotScannerVisual(firstPersonModel,null,false);
   const info=match.summary();
   const own=match.tanks.find(t=>t.id==='player');
   const teamRows=teamScoreRows(match.mode,match.scores,spectating?null:own?.team,true);
   const localResult=!online?localTeamResult(match,teamRows):null;
-  renderMatchRecap(!online&&!spectating?localMatchRecap(match,MAPS[match.mapId]?.name):null);
+  renderMatchRecap(!online&&!spectating?localMatchRecap(match,MAPS[match.mapId]?.name,localRuleByMatch.get(match)):null);
   el('resultTitle').textContent=spectating?'觀戰結束':localResult?.title??info.title;
   el('resultStats').textContent=(spectating?'觀戰紀錄':('擊破 '+info.kills+' / 被擊破 '+info.deaths+
     ' / 助攻 '+(own?.assists||0)+' / 傷害 '+Math.round(own?.damage||0)+
     (match.mode==='FLAG_HOLD'?' / 旗分 '+(own?.score||0):'')))+
     (!spectating&&info.rank?' / 名次 第 '+info.rank+' 名':'');
-  renderResultTeams(teamRows,match.mode,localResult?.details??'');
+  renderResultTeams(teamRows,match.mode,localResult?.details??'',!online?localRuleByMatch.get(match):null);
   el('resultRewards').textContent=spectating?'觀戰不會獲得正式獎勵':
     !online?'單機練習不發放正式獎勵':
     !officialRound?'LAN 練習不發放正式獎勵':'等待官方資料庫結算與入帳…';
   if(own&&!spectating)el('resultRewards').textContent+=' · 本場坦克經驗 +'+(own.earnedXp||0);
   showQuickRematchChoice();updateRematchAvailability();
   el('resultBackToAiRoom').hidden=!resultLocalRoom();
+  el('returnButton').textContent=returningToGarage()?'返回機庫':'返回對戰大廳';
   const dialog=el('resultMenu'),leave=el('pauseLeaveDialog');
   if(leave.open)leave.close();
   if(keyResetDialog.open)keyResetDialog.close();
   dialog.hidden=false;
-  dialog.querySelector('.panel').scrollTop=0;
   dialog.showModal();
+  // Reset whichever container owns result scrolling at the current size.
+  dialog.querySelector('.panel').scrollTop=0;
+  dialog.querySelector('.result-scroll').scrollTop=0;
 }
 function updateRematchAvailability(){
   const pending=!!online&&officialRound&&!roundSettlementSaved&&!spectating;
@@ -1457,6 +1635,7 @@ const lifeTouchButtons=Array.from(document.querySelectorAll('#touchControls [dat
  .concat(el('touchWeaponPickerOpen'));
 function syncPilotRecovery(){
  const state=pilotRecoveryHud(resultShown?null:match,spectating,lastPilotRespawnTick);
+ syncPilotTimedEffects(match?.tanks[0]);
  const notice=el('pilotRecoveryHud');
  notice.hidden=!state;
  if(state){
@@ -1469,6 +1648,33 @@ function syncPilotRecovery(){
  for(const button of lifeTouchButtons){
   if(button.disabled!==waiting)button.disabled=waiting;
  }
+}
+function renderMultiTeamScoreboard(entries,rows){
+ const key='teams:'+rows.map(row=>row.team+':'+Number(row.own)+
+  (!online?':'+activeTeamColors[row.team]:'')).join('|');
+ if(entries.dataset.current!==key){
+  entries.replaceChildren(...rows.map(row=>{
+   const cell=document.createElement('span');cell.className='score-entry';
+   cell.dataset.hudTeam=String(row.team);cell.setAttribute('role','group');
+   const label=document.createElement('span');label.className='score-team-label';label.textContent=(row.team+1)+'隊';
+   if(!online){cell.dataset.team=row.team;label.prepend(teamScoreMarker(row.team,activeTeamColors));}
+   const points=document.createElement('strong');points.className='score-team-points';
+   const markers=document.createElement('span');markers.className='score-team-markers';
+   if(row.own)markers.append(markOwnTeam(cell));
+   const lead=document.createElement('span');lead.className='score-team-lead';lead.hidden=true;
+   markers.append(lead);cell.append(label,points,markers);return cell;
+  }));
+  entries.dataset.current=key;
+ }
+ rows.forEach((row,index)=>{
+  const cell=entries.children[index],points=cell.querySelector('.score-team-points'),lead=cell.querySelector('.score-team-lead');
+  const amount=String(row.points),description=row.label+'，'+amount+' 分'+(row.own?'，我方':'')+(row.lead?'，'+row.lead:'');
+  if(points.textContent!==amount)points.textContent=amount;
+  if(lead.textContent!==row.lead)lead.textContent=row.lead;
+  lead.hidden=!row.lead;
+  cell.toggleAttribute('data-team-lead',Boolean(row.lead));
+  if(cell.getAttribute('aria-label')!==description)cell.setAttribute('aria-label',description);
+ });
 }
 function syncRoundClock(label,urgent){
  const clock=el('scoreClock'),notice=el('clockUrgency');
@@ -1483,6 +1689,23 @@ const SKILL_ENERGY_UI={
  low:{gauge:'裝甲・能量偏低',status:'能量偏低 · 可關閉'},
  depleted:{gauge:'裝甲・技能停用',status:'能量不足 · 補血可重開'}
 };
+const pilotTimedEffectChips=el('pilotTimedEffectChips');
+const pilotTimedEffectRows=[...pilotTimedEffectChips.children];
+const pilotTimedEffectStatus=el('pilotTimedEffectStatus');
+function syncPilotTimedEffects(pilot){
+ const active=activePilotItemEffects(pilot,!spectating&&!resultShown);
+ const hidden=active.length===0;
+ if(pilotTimedEffectChips.hidden!==hidden)pilotTimedEffectChips.hidden=hidden;
+ for(const row of pilotTimedEffectRows){
+  const effect=active.find(item=>item.key===row.dataset.pilotTimedEffect);
+  if(row.hidden===Boolean(effect))row.hidden=!effect;
+  const seconds=effect?String(effect.seconds):'';
+  if(row.children[1].textContent!==seconds)row.children[1].textContent=seconds;
+ }
+ // Announce actual effect changes, not every second of the visual countdown.
+ const summary=active.length?'道具生效：'+active.map(item=>item.label).join('、'):'';
+ if(pilotTimedEffectStatus.textContent!==summary)pilotTimedEffectStatus.textContent=summary;
+}
 function updateHUD(){
   syncPilotRecovery();
   const p=match?.tanks[0];
@@ -1500,15 +1723,41 @@ function updateHUD(){
   el('shieldText').textContent=Math.ceil(p.shield)+'/'+p.maxShield;
   el('hpBar').style.width=(100*p.hp/p.maxHp)+'%';
   el('shieldBar').style.width=(100*p.shield/p.maxShield)+'%';
-  const mode=match.mode==='FFA'?'個人死鬥':match.mode==='TDM'?'團隊死鬥':'奪旗';
+  // Only local play has the authoritative last-damage timestamp available
+  // here. A followed tank or network presentation never guesses the phase.
+  const shieldNotice=el('hudShieldRecharge');
+  if(shieldNotice){
+   const recharge=!online&&!spectating&&!resultShown&&p.id==='player'?shieldRechargeHud(p,match.tick):null;
+   shieldNotice.hidden=!recharge;
+   if(recharge){
+    if(shieldNotice.textContent!==recharge.text)shieldNotice.textContent=recharge.text;
+    if(shieldNotice.dataset.phase!==recharge.phase)shieldNotice.dataset.phase=recharge.phase;
+    if(shieldNotice.getAttribute('aria-label')!==recharge.label)shieldNotice.setAttribute('aria-label',recharge.label);
+   }else if(shieldNotice.hasAttribute('data-phase')){
+    delete shieldNotice.dataset.phase;shieldNotice.removeAttribute('aria-label');
+   }
+  }
+  const localRule=!online?localRuleByMatch.get(match):null;
+  const mode=localRule?.modeLabel??(match.mode==='FFA'?'個人死鬥':match.mode==='TDM'?'團隊死鬥':'奪旗');
   el('matchInfo').textContent=mode+' · '+MAPS[match.mapId].name+' · '+match.tanks.length+' 台坦克';
-  const score=matchScoreboard(match,p,!spectating);
-  const scoreEntries=el('scoreEntries'),scoreKey=score.entries.map(entry=>entry.text+Number(entry.own)).join('|');
-  if(scoreEntries.dataset.current!==scoreKey){
+  const score=matchScoreboard(match,p,!spectating,localRule);
+  const scoreEntries=el('scoreEntries');
+  // The same scores may start two consecutive matches; a new assigned
+  // team color must still replace the previously painted marker.
+  const scoreKey=score.entries.map(entry=>entry.text+Number(entry.own)+
+    (!online&&Number.isInteger(entry.team)?':'+activeTeamColors[entry.team]:'')).join('|');
+  const teamGrid=score.teamGrid;
+  el('scoreText').toggleAttribute('data-team-grid',Boolean(teamGrid));
+  if(teamGrid)renderMultiTeamScoreboard(scoreEntries,teamGrid);
+  else if(scoreEntries.dataset.current!==scoreKey){
     scoreEntries.replaceChildren(...score.entries.map(entry=>{
       const cell=document.createElement('span');cell.className='score-entry';
       const progress=entry.captureProgress;
       const caption=progress?document.createElement('span'):cell;caption.textContent=entry.text;
+      if(!online&&Number.isInteger(entry.team)){
+        cell.dataset.team=entry.team;
+        caption.prepend(teamScoreMarker(entry.team,activeTeamColors));
+      }
       if(entry.own)caption.append(markOwnTeam(cell));
       if(progress){
         const meter=document.createElement('progress');
@@ -1537,7 +1786,13 @@ function updateHUD(){
   }else delete objectiveHud.dataset.phase;
   const incomingHit=el('incomingHitNotice');
   const showIncomingHit=p.alive&&!spectating&&!resultShown&&performance.now()<incomingHitUntil;
-  if(incomingHit.hidden===showIncomingHit)incomingHit.hidden=!showIncomingHit;
+  if(showIncomingHit){
+    const text=incomingHitDisplay?.label??'受到攻擊',kind=incomingHitDisplay?.kind;
+    if(incomingHit.textContent!==text)incomingHit.textContent=text;
+    if(kind){if(incomingHit.dataset.hitLayer!==kind)incomingHit.dataset.hitLayer=kind;}
+    else if(incomingHit.hasAttribute('data-hit-layer'))delete incomingHit.dataset.hitLayer;
+    if(incomingHit.hidden)incomingHit.hidden=false;
+  }else if(!incomingHit.hidden)clearIncomingHit();
   const energyPhase=battleSkillEnergy(p,!spectating&&!resultShown),energyUi=SKILL_ENERGY_UI[energyPhase];
   const energyMeter=el('hudSkillEnergy'),meterTag=el('hudAbilityMeterTag'),gauge=energyUi?.gauge??'能量／裝甲';
   if(energyMeter&&meterTag){
@@ -1581,7 +1836,10 @@ function updateHUD(){
    '<div class="slot '+(key===p.weapon?'selected':'')+(locked?' locked':'')+'">'+displayCode(bindings['weapon'+(index+1)])+
    '. '+equipmentIcon(key)+'<span class="weapon-name">'+name+'</span><small>'+(locked?'未配裝':'彈量 '+ammo)+'</small></div>'
   ).join('');
-  if(el('touchWeaponPicker').open)syncTouchWeaponRows(liveWeaponRows,p.weapon);
+  if(el('touchWeaponPicker').open){
+   if(touchEquipmentMode==='item')syncTouchItemRows(hudEquipmentItemRows(p,p.itemSlots||DEFAULT_ITEM_SLOTS,ITEMS,selectedItem));
+   else syncTouchWeaponRows(liveWeaponRows,p.weapon);
+  }
   const weaponList=el('weaponList');if(weaponList.dataset.lastMarkup!==weapons){weaponList.innerHTML=weapons;weaponList.dataset.lastMarkup=weapons;}
   const itemList=el('itemList'),slots=(p.itemSlots||DEFAULT_ITEM_SLOTS).slice(0,7);
   if(itemList){
@@ -1627,14 +1885,24 @@ function updateHUD(){
   touchUse.disabled=!p.alive||itemState.disabled;
   drawMap();
 }
+// Reuse the exact public radar view. A paused local round needs one copied
+// frame, not a second live radar or any extra visibility information.
+el('pauseRadarOpen')?.addEventListener('click',()=>{
+ const dialog=el('pauseRadar');
+ if(!dialog||dialog.open||!match||!paused||online||spectating||resultShown||
+    match.ended||rotationBlocked||contextLost||el('pauseBadge').hidden)return;
+ drawMap();
+ if(paintPausedRadar(el('minimap'),el('pauseRadarImage')))dialog.showModal();
+});
 function drawMap(){
   const canvas=el('minimap'),ctx=canvas.getContext('2d');const w=canvas.width,h=canvas.height;
   const {scale,width,height,left,top}=fitMapField(w,h-16,WIDTH,DEPTH);
-  ctx.fillStyle='#131c20';ctx.fillRect(0,0,w,h);
+  const palette=mapDiagramInk('radar',match.mapId,highContrast);
+  ctx.fillStyle=palette.margin;ctx.fillRect(0,0,w,h);
   ctx.save();ctx.translate(left,top);
   ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
-  ctx.fillStyle='#10293b';ctx.fillRect(0,0,width,height);
-  ctx.fillStyle='#526078';
+  ctx.fillStyle=palette.ground;ctx.fillRect(0,0,width,height);
+  ctx.fillStyle=palette.structure;
   for(const o of match.obstacles){
     if(o.type==='box')ctx.fillRect(o.x1*scale,o.z1*scale,(o.x2-o.x1)*scale,(o.z2-o.z1)*scale);
     else{ctx.beginPath();ctx.arc(o.x*scale,o.z*scale,o.r*scale,0,2*Math.PI);ctx.fill();}
@@ -1672,8 +1940,8 @@ function drawMap(){
 }
 let savedLowPower=false;try{savedLowPower=sessionStorage.getItem('xtankLowPower')==='1';}catch{}
 let hudAccumulator=0,slowFrames=0,frameMs=0,qualityReduced=!qaNativeArt&&(softwareGPU||savedLowPower);
+let battleViewportInvalidated=false;
 let graphicsQuality=loadGraphicsQuality(localPreferencesStorage());
-let highContrast=loadHighContrast(localPreferencesStorage());
 function applyGraphicsQuality(){
  if(contextLost)return;
  const quality=GRAPHICS_PRESETS[graphicsQuality];
@@ -1690,6 +1958,7 @@ function applyGraphicsQuality(){
  // No per-fragment exterior point lights to toggle.
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,qualityReduced ? (softwareGPU?.5:.75) : quality.pixelRatioCap));
  renderer.setSize(innerWidth,innerHeight);
+ battleViewportInvalidated=true;
 }
 function reduceGraphics(){applyGraphicsQuality();}
 const graphicsChoice=el('graphicsQuality');
@@ -1710,6 +1979,7 @@ if(contrastChoice){
  contrastChoice.addEventListener('change',()=>{
   highContrast=saveHighContrast(localPreferencesStorage(),contrastChoice.checked);
   document.body.classList.toggle('xtank-high-contrast',highContrast);
+  drawMapPreview();if(match)drawMap();
  });
 }
 document.body.classList.toggle('xtank-high-contrast',highContrast);
@@ -1779,19 +2049,50 @@ function animate(now){
   if(driver?.alive&&!rotationBlocked&&!paused&&!resultShown&&!document.hidden&&!contextLost&&!spectating){battleAudio.drive(driver.kind,Math.hypot(driver.vx||0,driver.vz||0),TANKS[driver.kind]?.speed);}else battleAudio.stopDrive();
   if(match&&!rotationInputHeld&&!document.hidden&&!contextLost){
     if(!el('hud').hidden){hudAccumulator+=dt;if(hudAccumulator>=.1){updateHUD();hudAccumulator=0;}}
-    const cadence=renderCadenceMs({softwareGPU,qualityReduced,renderFrameLagMs:renderLagEstimate});
-    if(!cadence||now-lastBattleRender>=cadence){
-      viewUpdate(Math.min(.12,Math.max(dt,(now-lastBattleRender)/1000||0)));
-      if(renderer.shadowMap.enabled&&now-lastShadowRender>=100){renderer.shadowMap.needsUpdate=true;lastShadowRender=now;}
-      renderer.render(scene,camera);
-      captureCombatFrame();
-      lastBattleRender=now;
-      renderedPreviousFrame=true;
+    const mode=battleRenderMode({paused,networked:Boolean(online),complete:resultShown,invalidated:battleViewportInvalidated});
+    if(mode!=='idle'){
+      const cadence=renderCadenceMs({softwareGPU,qualityReduced,renderFrameLagMs:renderLagEstimate});
+      if(mode==='repaint'||!cadence||now-lastBattleRender>=cadence){
+        // Resizing an already frozen solo view presents the same scene;
+        // neither visual effects nor the simulation advance during that draw.
+        if(mode==='live')viewUpdate(Math.min(.12,Math.max(dt,(now-lastBattleRender)/1000||0)));
+        if(renderer.shadowMap.enabled&&now-lastShadowRender>=100){renderer.shadowMap.needsUpdate=true;lastShadowRender=now;}
+        renderer.render(scene,camera);
+        if(mode==='live')captureCombatFrame();
+        battleViewportInvalidated=false;
+        lastBattleRender=now;
+        renderedPreviousFrame=mode==='live';
+      }
     }
   }
 }
 window.xtankAudio=battleAudio;
 const volumeSlider=el('masterVolume'),sensitivitySlider=el('aimSensitivity'),wheelSlider=el('wheelZoomSensitivity');
+// Local-only continuous channel control; do not overwrite or sync master volume.
+const engineMute=el('engineMute'),engineMuteState=el('engineMuteState');
+function setEngineMute(muted){
+ battleAudio.setEngineMuted(muted);
+ if(engineMute)engineMute.checked=muted;
+ if(engineMuteState)engineMuteState.textContent=muted?'引擎已靜音，仍會播放其他音效。':battleAudio.engineLevel===0?'引擎音量為 0%，其他音效不受影響。':'引擎聲開啟，其他音效不受此設定影響。';
+}
+setEngineMute(readInputPreference('xtankWebEngineMuted',value=>value==='true',false));
+engineMute?.addEventListener('change',()=>{
+ const muted=engineMute.checked;saveInputPreference('xtankWebEngineMuted',muted);setEngineMute(muted);
+});
+
+// Local output mix only: do not send channel levels to the account or server.
+for(const key of ['engine','effects']){
+ const slider=el(key+'Volume'),percentage=el(key+'VolumeValue'),store='xtankWeb'+(key==='engine'?'Engine':'Effects')+'Volume';
+ const apply=raw=>{
+  const level=normalizeChannelVolume(raw),percent=Math.round(level*100)+'%';
+  battleAudio.setChannelVolume(key,level);slider.value=String(Math.round(level*100));
+  percentage.textContent=percent;slider.setAttribute('aria-valuetext',percent);
+  if(key==='engine')setEngineMute(battleAudio.engineMuted);
+ };
+ apply(readInputPreference(store,normalizeChannelVolume,1));
+ slider.addEventListener('input',()=>{const level=Number(slider.value)/100;apply(level);saveInputPreference(store,level);});
+}
+
 function syncPreference(patch){window.xtankAccount?.savePreferences?.(patch)?.catch(error=>console.warn('無法同步玩家設定：',error.message));}
 function setVolume(value){
  const volume=normalizeVolume(value);battleAudio.setMasterVolume(volume);
@@ -1817,20 +2118,56 @@ volumeSlider?.addEventListener('change',()=>syncPreference({master_volume:Number
 sensitivitySlider?.addEventListener('input',()=>setSensitivity(sensitivitySlider.value));
 sensitivitySlider?.addEventListener('change',()=>syncPreference({mouse_sensitivity:aimSensitivity}));
 const displayMode=el('gameDisplayMode');
-if(displayMode)displayMode.value=readInputPreference('xtankDisplayMode',v=>v==='fullscreen'?'fullscreen':'windowed','windowed');
-async function applyBattleDisplayMode(){try{if(displayMode?.value==='fullscreen'&&!document.fullscreenElement){if(!document.fullscreenEnabled)throw Error('瀏覽器不支援全螢幕');await document.documentElement.requestFullscreen();}else if(displayMode?.value==='windowed'&&document.fullscreenElement)await document.exitFullscreen();if(el('displayModeStatus'))el('displayModeStatus').textContent='';}catch(error){if(el('displayModeStatus'))el('displayModeStatus').textContent='無法切換：'+error.message;}}
-displayMode?.addEventListener('change',()=>{saveInputPreference('xtankDisplayMode',displayMode.value);void applyBattleDisplayMode();});
+const displayModeStatus=el('displayModeStatus');
+if(displayMode){
+ const preferred=readInputPreference('xtankDisplayMode',v=>v==='fullscreen'?'fullscreen':'windowed','windowed');
+ if(preferred==='fullscreen'&&!document.fullscreenEnabled){
+  displayMode.value='windowed';
+  saveInputPreference('xtankDisplayMode','windowed');
+  if(displayModeStatus)displayModeStatus.textContent='目前的瀏覽器或頁面不支援全螢幕。維持視窗遊戲。';
+ }else displayMode.value=preferred;
+}
 const fullscreenButtons=[el('fullscreenGlobal'),el('fullscreenMenu'),el('fullscreenPause')].filter(Boolean);
+function syncFullscreenButtons(){
+ const actual=browserDisplayMode(document),full=actual==='fullscreen';
+ for(const button of fullscreenButtons){
+  button.textContent=full?'退出全螢幕':'全螢幕';
+  button.setAttribute('aria-pressed',String(full));
+  button.setAttribute('aria-label',full?'退出全螢幕':'進入全螢幕');
+  if(!document.fullscreenEnabled)button.title='此瀏覽器不支援全螢幕';
+ }
+ return actual;
+}
+function syncConfirmedDisplayMode(){
+ const actual=syncFullscreenButtons();
+ if(displayMode){
+  displayMode.value=actual;
+  saveInputPreference('xtankDisplayMode',actual);
+ }
+ return actual;
+}
+async function applyBattleDisplayMode(requested=displayMode?.value,source){
+ if(!requested)return;
+ let failure=null;
+ try{await requestBrowserDisplayMode(document,requested);}
+ catch(error){failure=error;}
+ // The selector and stored preference follow what the browser applied, not
+ // what the last button or selector optimistically requested.
+ const actual=syncConfirmedDisplayMode();
+ const message=failure?'無法切換：'+failure.message+'。維持'+(actual==='fullscreen'?'全螢幕遊戲':'視窗遊戲')+'。':'';
+ if(displayModeStatus)displayModeStatus.textContent=message;
+ if(failure&&source){
+  source.title=message;
+  if(source.id==='fullscreenGlobal')window.alert(message);
+ }
+}
+displayMode?.addEventListener('change',()=>void applyBattleDisplayMode(displayMode.value));
 for(const button of fullscreenButtons){
  button.disabled=!document.fullscreenEnabled;
- button.addEventListener('click',async()=>{
-  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
-  catch(error){button.title='無法切換全螢幕：'+error.message;if(el('displayModeStatus'))el('displayModeStatus').textContent=button.title;if(button.id==='fullscreenGlobal')window.alert(button.title);}
- });
+ button.addEventListener('click',()=>void applyBattleDisplayMode(browserDisplayMode(document)==='fullscreen'?'windowed':'fullscreen',button));
 }
-function syncFullscreenButtons(){const full=Boolean(document.fullscreenElement);for(const button of fullscreenButtons){button.textContent=full?'退出全螢幕':'全螢幕';button.setAttribute('aria-pressed',String(full));button.setAttribute('aria-label',full?'退出全螢幕':'進入全螢幕');if(!document.fullscreenEnabled)button.title='此瀏覽器不支援全螢幕';}}
 syncFullscreenButtons();
-document.addEventListener('fullscreenchange',()=>{syncFullscreenButtons();if(displayMode){displayMode.value=document.fullscreenElement?'fullscreen':'windowed';saveInputPreference('xtankDisplayMode',displayMode.value);}});
+document.addEventListener('fullscreenchange',syncConfirmedDisplayMode);
 
 document.addEventListener('pointerdown',()=>battleAudio.unlock(),{passive:true});
 document.addEventListener('keydown',()=>battleAudio.unlock(),{passive:true});
@@ -1859,7 +2196,7 @@ el('againButton').addEventListener('click',()=>{
  if(!online){
   if(!requireBattleLandscape())return;
   const plan=guestQuickRematch(el('quickRematchTank').value);
-  if(plan?.changed){
+  if(plan?.persistVehicle){
    const tank=el('tankSelect');tank.value=plan.next.kind;
    tank.dispatchEvent(new Event('change',{bubbles:true}));
   }
@@ -1873,15 +2210,12 @@ el('againButton').addEventListener('click',()=>{
 });
 // Escape must not dismiss a finished match behind its actions.
 el('resultMenu').addEventListener('cancel',event=>event.preventDefault());
-el('resultBackToAiRoom').addEventListener('click',()=>{
- const room=resultLocalRoom();
- if(!room)return;
- goHome({keepLocalRoom:room});
- el('localRoomEditSummary')?.focus();
-});
+el('resultBackToAiRoom').addEventListener('click',()=>returnToAiRoom(resultLocalRoom()));
 el('returnButton').addEventListener('click',()=>{
- goHome();
- (el('lobbyCreateToggle')??el('startButton'))?.focus({preventScroll:true});
+ const resumePractice=!online&&lastQuickPractice&&el('lobbyQuickStart');
+ if(returnToBattleEntry())return;
+ if(resumePractice&&!resumePractice.disabled&&!resumePractice.closest('[hidden]'))resumePractice.focus();
+ else (el('lobbyCreateToggle')??el('startButton'))?.focus({preventScroll:true});
 });
 
 function onlineStatus(message){el('networkStatus').textContent=message;if(match&&online&&message.includes('斷線'))el('statusText').textContent=message;}
@@ -2151,7 +2485,10 @@ async function establishNetwork(action){
  try{
   online.open(address,{
     type:action,name:el('playerName').value.trim()||'Player',roomName:el('roomName').value.trim(),ruleClass:el('ruleClass').value,accessToken,
-    tank:vehicle?.tank_id||el('tankSelect').value,vehicleId:vehicle?.vehicle_id||null,mode:el('modeSelect').value,mapId:el('mapSelect').value,
+    tank:vehicle?.tank_id||el('tankSelect').value,vehicleId:vehicle?.vehicle_id||null,
+    // Preserve the already-visible quick choice for matchmaking; only a
+    // deliberate Create reads the independent room form. Wire keys unchanged.
+    mode:action==='QUICK_MATCH'?readQuickPractice().mode:el('modeSelect').value,mapId:action==='CREATE'?roomDraftMap():el('mapSelect').value,
     capacity:Number(el('roomCapacity').value),minutes:Number(el('roomMinutes').value),flagTarget:Number(el('roomFlagTarget').value),killTarget:Number(el('roomKillTarget').value),teamCount:Number(el('roomTeamCount').value),itemSlots:readPracticeGear(localPreferencesStorage()).slots.filter(Boolean),roomId:el('roomCode').value.trim().toUpperCase(),password:action==='CREATE'?el('createRoomPassword').value:['JOIN','SPECTATE'].includes(action)?el('roomPassword').value:''
   });
  }catch(e){onlineStatus('設定錯誤：'+e.message);online=null;}
@@ -2250,6 +2587,10 @@ function selectBattleWeapon(index){
 }
 const touchWeaponPicker=el('touchWeaponPicker'),weaponPickerOpen=el('touchWeaponPickerOpen');
 const touchWeaponChoices=el('touchWeaponPickerChoices');
+const touchWeaponTab=touchWeaponPicker.querySelector('[data-equipment-weapon-tab]');
+const touchItemTab=touchWeaponPicker.querySelector('[data-equipment-item-tab]');
+let touchEquipmentMode='weapon';
+
 function syncTouchWeaponRows(rows,current){
  const choices=[...touchWeaponChoices.children];
  // Key list is fixed for a round; close if an authoritative state replaces it.
@@ -2264,23 +2605,59 @@ function syncTouchWeaponRows(rows,current){
   if(state.textContent!==label)state.textContent=label;
  }
 }
+function syncTouchItemRows(rows){
+ const choices=touchWeaponChoices.children;
+ if(choices.length!==rows.length||rows.some((row,i)=>choices[i].dataset.itemKey!==(row.key||''))){
+  closeTouchWeaponPicker();return;
+ }
+ for(const [i,row] of rows.entries()){
+  const button=choices[i],pressed=String(row.selected);
+  if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+  if(button.disabled!==row.locked)button.disabled=row.locked;
+  const state=button.lastElementChild;
+  if(state.textContent!==row.label)state.textContent=row.label;
+ }
+}
+function makeTouchEquipmentChoice(key,number,name){
+ const button=document.createElement('button');
+ button.type='button';button.className='touch-weapon-choice';
+ const icon=document.createElement('span');icon.className='touch-weapon-icon';icon.setAttribute('aria-hidden','true');
+ if(key)icon.innerHTML=equipmentIcon(key);else icon.textContent='◇';
+ const label=document.createElement('strong');label.textContent=number+'. '+name;
+ button.append(icon,label,document.createElement('small'));return button;
+}
+function renderTouchEquipment(pilot,mode){
+ touchEquipmentMode=mode;
+ const isItem=mode==='item',help=el('touchWeaponPickerHelp');
+ touchWeaponTab?.setAttribute('aria-pressed',String(!isItem));
+ touchItemTab?.setAttribute('aria-pressed',String(isItem));
+ touchWeaponChoices.setAttribute('aria-label',isItem?'已裝備的道具及目前狀態':'可選武器及彈量');
+ if(help)help.textContent=isItem?'對戰繼續。點一格只選道具；回到戰場再按「使用道具」。':'戰鬥繼續進行。點選一格只會切換武器，不會射擊。';
+ if(isItem){
+  const rows=hudEquipmentItemRows(pilot,pilot.itemSlots||DEFAULT_ITEM_SLOTS,ITEMS,selectedItem);
+  touchWeaponChoices.replaceChildren(...rows.map(row=>{
+   const button=makeTouchEquipmentChoice(row.key,row.slot,row.name);
+   button.dataset.equipmentItem=row.slot;button.dataset.itemKey=row.key||'';
+   return button;
+  }));
+  syncTouchItemRows(rows);
+ }else{
+  const rows=battleWeaponRows(weaponKeys,pilot.ammo,officialWeaponAllowlist);
+  touchWeaponChoices.replaceChildren(...rows.map(row=>{
+   const button=makeTouchEquipmentChoice(row.key,row.index+1,row.name);
+   button.dataset.weaponKey=row.key;button.dataset.weaponSlot=row.index;
+   return button;
+  }));
+  syncTouchWeaponRows(rows,pilot.weapon);
+ }
+ touchWeaponChoices.scrollTop=0;
+}
 weaponPickerOpen.addEventListener('click',()=>{
  const pilot=match?.tanks[0];
- if(!pilot||!combatInputReady()||touchWeaponPicker.open)return;
- const rows=battleWeaponRows(weaponKeys,pilot.ammo,officialWeaponAllowlist);
- if(!rows.length)return;
- // Drop held touch/keyboard input rather than firing into a menu interaction.
+ if(!pilot||!combatInputReady()||touchWeaponPicker.open||!weaponKeys.length)return;
+ // Drop held touch/keyboard input rather than sending it into the menu.
  clearBattleInput();
- touchWeaponChoices.replaceChildren(...rows.map(row=>{
-  const button=document.createElement('button');
-  button.type='button';button.dataset.weaponKey=row.key;button.dataset.weaponSlot=row.index;
-  button.className='touch-weapon-choice';
-  const icon=document.createElement('span');icon.className='touch-weapon-icon';icon.innerHTML=equipmentIcon(row.key);icon.setAttribute('aria-hidden','true');
-  const label=document.createElement('strong');label.textContent=(row.index+1)+'. '+row.name;
-  const state=document.createElement('small');button.append(icon,label,state);
-  return button;
- }));
- syncTouchWeaponRows(rows,pilot.weapon);
+ renderTouchEquipment(pilot,'weapon');
  pickerMatch=match;
  touchWeaponPicker.showModal();
  const initialFocus=touchWeaponChoices.querySelector('[aria-pressed="true"]:not(:disabled)')??el('touchWeaponPickerClose');
@@ -2289,12 +2666,20 @@ weaponPickerOpen.addEventListener('click',()=>{
  // if larger text or a shorter viewport still requires the choices to scroll.
  initialFocus.scrollIntoView({block:'nearest',inline:'nearest'});
 });
+for(const [button,mode] of [[touchWeaponTab,'weapon'],[touchItemTab,'item']])button?.addEventListener('click',()=>{
+ if(!touchWeaponPicker.open||match!==pickerMatch||!combatInputReady()||mode===touchEquipmentMode)return;
+ renderTouchEquipment(match.tanks[0],mode);
+});
 touchWeaponChoices.addEventListener('click',event=>{
- const option=event.target.closest('button[data-weapon-slot]');
+ const option=event.target.closest('button[data-weapon-slot],button[data-equipment-item]');
  if(!option||option.disabled||!touchWeaponPicker.open||match!==pickerMatch||!combatInputReady())return;
- if(selectBattleWeapon(Number(option.dataset.weaponSlot))){
-  closeTouchWeaponPicker(true);updateHUD();
- }
+ if(touchEquipmentMode==='item'){
+  const slot=Number(option.dataset.equipmentItem),current=(match.tanks[0].itemSlots||DEFAULT_ITEM_SLOTS)[slot-1];
+  if(!Object.hasOwn(ITEMS,current)||current!==option.dataset.itemKey)return;
+  // Selection is deliberately not a queued command and cannot consume stock.
+  selectedItem=slot;
+ }else if(!selectBattleWeapon(Number(option.dataset.weaponSlot)))return;
+ closeTouchWeaponPicker(true);updateHUD();
 });
 el('touchWeaponPickerClose').addEventListener('click',()=>closeTouchWeaponPicker(true));
 touchWeaponPicker.addEventListener('cancel',event=>{
@@ -2317,8 +2702,15 @@ function wrapLocalPauseTab(event){
 }
 window.addEventListener('keydown',e=>{
   // Native dialog Esc/Space/Enter belong to the active interface, not combat.
-  if(rotationDialog.open||el('pauseLeaveDialog').open||touchWeaponPicker.open||keyResetDialog.open)return;
-  if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+  if(rotationDialog.open||el('pauseLeaveDialog').open||el('pauseRadar')?.open||touchWeaponPicker.open||keyResetDialog.open)return;
+  if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]')){
+    // Sliders and checkboxes have no Escape action of their own. Route only
+    // an unmodified Escape in the local pause panel to the normal pause path.
+    // Native pickers, text composition and key capture keep their own Escape.
+    if(!paused||online||e.code!=='Escape'||e.isComposing||e.defaultPrevented||
+       e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+       !e.target.matches('#pauseBadge input:is([type="range"],[type="checkbox"])'))return;
+  }
   // Focused momentary controls use native keyboard/assistive activation,
   // rather than sending the same key to the battle's held-input path.
   if(['Space','Enter','NumpadEnter'].includes(e.code)&&e.target instanceof HTMLElement&&
@@ -2387,7 +2779,7 @@ for(const button of document.querySelectorAll('[data-touch]')){
  }
  const release=event=>{
   if(action==='fire'){
-   touchFirePointers.delete(event.pointerId);
+   if(touchFirePointers.release(event.pointerId)&&event.pointerType==='touch')lastTouchLookAt=performance.now();
    if(!touchFirePointers.size)button.classList.remove('pressed');
    return;
   }
@@ -2399,7 +2791,10 @@ for(const button of document.querySelectorAll('[data-touch]')){
   if(movementActions.has(action)){
    touchMovePointers.press(action,event.pointerId);syncTouchMovementButtons();
   }
-  if(action==='fire'){button.classList.add('pressed');touchFirePointers.add(event.pointerId);fireQueued=true;}
+  if(action==='fire'){
+   if(!touchFirePointers.begin(event.pointerId,event.pointerType==='touch'?event.clientX:null))return;
+   button.classList.add('pressed');fireQueued=true;
+  }
  });
  if(movementActions.has(action))button.addEventListener('pointermove',event=>{
   if(event.pointerType!=='touch'||!combatInputReady())return;
@@ -2409,11 +2804,22 @@ for(const button of document.querySelectorAll('[data-touch]')){
   const direction=touchMovementButtons.includes(hit)?hit.dataset.touch:null;
   if(touchMovePointers.move(action,event.pointerId,direction))syncTouchMovementButtons();
  });
+ if(action==='fire')button.addEventListener('pointermove',event=>{
+  if(event.pointerType!=='touch'||!event.buttons||!combatInputReady()||!touchBattleActive())return;
+  applyTouchYaw(event,touchFirePointers.move(event.pointerId,event.clientX,touchLook.active));
+ });
  button.addEventListener('pointerup',release);
  button.addEventListener('pointercancel',release);
  button.addEventListener('lostpointercapture',release);
 }
 const touchBattleActive=()=>!rotationBlocked&&match&&!paused&&!resultShown&&!contextLost&&CAMERA_MODES.includes(cameraMode);
+function applyTouchYaw(event,delta){
+ if(delta){
+  mouseX=event.clientX;mouseY=event.clientY;
+  fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(delta,.006,aimSensitivity));
+ }
+ lastTouchLookAt=performance.now();
+}
 renderer.domElement.addEventListener('pointerdown',event=>{
  if(event.pointerType!=='touch'||!touchBattleActive())return;
  // Suppress compatibility mouse input even for an extra canvas finger.
@@ -2424,12 +2830,7 @@ renderer.domElement.addEventListener('pointerdown',event=>{
 });
 renderer.domElement.addEventListener('pointermove',event=>{
  if(event.pointerType!=='touch'||!event.buttons||!touchBattleActive())return;
- const delta=touchLook.move(event.pointerId,event.clientX,event.clientY);
- if(delta){
-  mouseX=event.clientX;mouseY=event.clientY;
-  fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(delta,.006,aimSensitivity));
- }
- lastTouchLookAt=performance.now();
+ applyTouchYaw(event,touchLook.move(event.pointerId,event.clientX,event.clientY));
 });
 renderer.domElement.addEventListener('pointerup',event=>{
  if(event.pointerType!=='touch')return;
@@ -2446,23 +2847,41 @@ renderer.domElement.addEventListener('mousemove',event=>{
    fpsYaw=normalizeAimYaw(fpsYaw-aimDelta(event.movementX,.0026,aimSensitivity));
  mouseX=event.clientX;mouseY=event.clientY;
 });
-renderer.domElement.addEventListener('click',event=>{
- // Touchscreen gestures must never trigger desktop mouse pointer lock.
- if(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents)return;
- if(!rotationBlocked&&match&&!paused&&CAMERA_MODES.includes(cameraMode)&&document.pointerLockElement!==renderer.domElement){
-  try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch{}
- }
+const battleCanvas=renderer.domElement;
+const mouseAimCapture=createMouseAimCapture({
+ isLocked:()=>document.pointerLockElement===battleCanvas,
+ request:typeof battleCanvas.requestPointerLock==='function'?()=>battleCanvas.requestPointerLock():null
 });
-renderer.domElement.addEventListener('mousedown',e=>{if(!combatInputReady())return;if(e.button===0){mouseFireHeld=true;fireQueued=true;}if(e.button===2){e.preventDefault();useSelectedItem();}});
-window.addEventListener('mouseup',e=>{if(e.button===0)mouseFireHeld=false;});
+document.addEventListener('pointerlockchange',()=>{
+ mouseFireHeld=false;
+ if(document.pointerLockElement!==battleCanvas)return;
+ mouseAimCapture.acquired();
+ // A lock request may complete after the pilot paused, left, or rotated.
+ if(!combatInputReady())document.exitPointerLock();
+});
+document.addEventListener('pointerlockerror',mouseAimCapture.failed);
+battleCanvas.addEventListener('mousedown',event=>{
+ // Mouse events report every button even during a held primary gesture.
+ // Ignore any touchscreen compatibility event; touch uses its own controls.
+ if(event.sourceCapabilities?.firesTouchEvents||!combatInputReady())return;
+ if(event.button===0){
+  if(CAMERA_MODES.includes(cameraMode)&&mouseAimCapture.consumePrimary()){
+   event.preventDefault();return;
+  }
+  mouseFireHeld=true;fireQueued=true;
+ }else if(event.button===2){event.preventDefault();useSelectedItem();}
+});
+window.addEventListener('mouseup',event=>{
+ if(!event.sourceCapabilities?.firesTouchEvents&&event.button===0)mouseFireHeld=false;
+});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 function onWindowUnfocused(){
- clearBattleInput();battleAudio.stopDrive();
- // Official games continue on the authority server; only solo play pauses.
+ // Enter the same local pause state as the pilot's menu command. Repeated
+ // blur/visibility events must not take focus from a menu already in use.
  if(!rotationSoloHeld&&match&&!online&&!paused&&!resultShown){
-  paused=true;el('pauseBadge').hidden=false;
-  el('pauseTitle').textContent='視窗已失焦 · 單機練習暫停中';
-  updatePausePilotHint();
+  setBattlePaused(true,'window-unfocused');
+ }else{
+  clearBattleInput();battleAudio.stopDrive();
  }
  accum=0;networkAccumulator=0;last=performance.now();
 }
@@ -2487,7 +2906,10 @@ renderer.domElement.addEventListener('webglcontextrestored',()=>{
  el('startupWarning').hidden=true;
  if(match&&!resultShown){setBattlePaused(true);el('pauseTitle').textContent=online?'3D 顯示已恢復 · 線上對局持續進行':'3D 顯示已恢復 · 請繼續對戰';}
 });
-window.addEventListener('resize',()=>{syncBattleRotation();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!contextLost)renderer.setSize(innerWidth,innerHeight);});
+window.addEventListener('resize',()=>{
+ syncBattleRotation();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ if(!contextLost){renderer.setSize(innerWidth,innerHeight);battleViewportInvalidated=true;}
+});
 syncBattleRotation();
 requestAnimationFrame(animate);
 
@@ -2538,7 +2960,26 @@ handleEvents=function(events){
 // A minimal local QA sampler avoids serializing all projectiles, events,
  // tanks and camera projections on every animation callback during benchmarks.
 if(['localhost','127.0.0.1','[::1]'].includes(location.hostname))Object.defineProperty(window,'xtankFrameSample',{value:()=>({frame:renderer.info.render.frame,tick:match?.tick??0}),writable:false});
+function sampleLocalTrack(){
+ if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return undefined;
+ const body=models.get('player'),drives=body?.userData.trackDrives,scale=body?.scale.z??1;
+ if(!drives?.length)return null;
+ const sides=drives.map(d=>({belt:d.localTravel*scale,wheel:d.wheelAngle*d.wheelRadius*scale}));
+ return {x:body.position.x,z:body.position.z,yaw:body.rotation.y,
+  beltTravel:sides.reduce((sum,side)=>sum+side.belt,0)/sides.length,
+  wheelTravel:sides.reduce((sum,side)=>sum+side.wheel,0)/sides.length,sides};
+}
+function sampleLocalScannerVisual(){
+ if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return undefined;
+ const model=cameraMode===4?firstPersonModel:models.get('player'),cap=model?.userData.scannerCap;
+ if(!cap||!model.visible)return null;
+ const projected=cap.getWorldPosition(new THREE.Vector3()).project(camera);
+ return {enabled:cap.material.emissiveIntensity>0,emissive:cap.material.emissiveIntensity,
+  screen:[Math.round((projected.x*.5+.5)*innerWidth),Math.round((.5-projected.y*.5)*innerHeight)]};
+}
 Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.stringify({
+ localScannerVisual:sampleLocalScannerVisual(),
+ localTrackMotion:sampleLocalTrack(),
  now:performance.now()/1000,gpuRenderer,softwareGPU,frameMs,viewport:{width:innerWidth,height:innerHeight},view:{mode:cameraMode,name:CAMERA_VIEWS[cameraMode].name,yaw:fpsYaw},mapBounds:{width:WIDTH,depth:DEPTH},qualityReduced,graphics:{quality:graphicsQuality,pixelRatio:renderer.getPixelRatio(),shadows:renderer.shadowMap.enabled,highContrast,arenaProfileReduced},paused,contextLost,orientation:{blocked:rotationBlocked,soloHeld:rotationSoloHeld,inputHeld:rotationInputHeld},controls:{bindings,selectedItem,selectedWeapon,aimSensitivity},online:!!online,networkSlot,networkRoomId,
  circuitSurface:match?.mapId==='circuit'?levelGroup.getObjectByName('map-surface-circuit')?.userData.fanout:null,
  railwaySurround:match?.mapId==='railway'?levelGroup.getObjectByName('reference-exterior-railway')?.userData.surround:null,
@@ -2547,7 +2988,7 @@ Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.strin
  smokes:match.smokes,repairFields:match.repairFields}:null,
  flagVisual:match&&flagGroup?{phase:!flagGroup.visible?'hidden':flagGroup.userData.groundRing.visible?'ground':'carried',
   groundRing:flagGroup.visible&&flagGroup.userData.groundRing.visible,cloth:flagGroup.userData.clothColor}:null,
- nameplates:match?.tanks.map(t=>{const plate=models.get(t.id)?.userData.nameplate;return {id:t.id,visible:!!plate?.visible,identity:plate?.userData.identity,rect:plate?.visible?plate.userData.screenRect:null};}),
+ nameplates:match?.tanks.map(t=>{const plate=models.get(t.id)?.userData.nameplate;return {id:t.id,visible:!!plate?.visible,identity:plate?.userData.identity,rect:plate?.visible?plate.userData.screenRect:null,sightLift:plate?.visible?(plate.userData.sightLift||0):null};}),
  events:qaEvents,networkFrames:qaNetworkFrames,networkStatus:el('networkStatus').textContent,screen:match?.tanks.map(t=>{const v=new THREE.Vector3(t.x,.84,t.z).project(camera);return {id:t.id,x:(v.x+1)*innerWidth/2,y:(1-v.y)*innerHeight/2,visible:v.z<1};}),render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
  frame:renderer.info.render.frame,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures},camera:camera.position.toArray()
 })),writable:false});
@@ -2556,6 +2997,7 @@ Object.defineProperty(window,'xtankDiagnostics',{value:()=>JSON.parse(JSON.strin
 // location. The same controls, storage and listeners serve both screens.
 const pauseSettings=el('pauseSettings'),settingsHome=[];
 const pauseLeaveDialog=el('pauseLeaveDialog'),pauseHomeButton=el('pauseHomeButton');
+const pauseLeaveRoom=el('pauseLeaveRoom'),pauseLeaveConfirm=el('pauseLeaveConfirm');
 let leaveRequestedFor=null;
 const keySettings=el('controlsEditor').closest('.control-settings');
 let lobbyKeySettingsExpanded;
@@ -2580,29 +3022,50 @@ pauseSettings.addEventListener('toggle',()=>{
 });
 // Match exit, round end and network transitions already all hide the menu.
 new MutationObserver(()=>{
- if(el('pauseBadge').hidden){
+ if(!el('pauseBadge').hidden){
+  pauseHomeButton.textContent=pausedLocalRoom()?'結束這場練習':returningToGarage()?'返回機庫':'返回主畫面';
+ }else{
   if(pauseLeaveDialog.open)pauseLeaveDialog.close();
   pauseSettings.open=false;
   restoreLobbySettings();
  }
 }).observe(el('pauseBadge'),{attributes:true,attributeFilter:['hidden']});
 
+const pauseCameraOptions=el('pauseCameraOptions');
+if(pauseCameraOptions)for(const mode of CAMERA_MODES){
+ const button=document.createElement('button'),view=CAMERA_VIEWS[mode];
+ button.type='button';
+ button.textContent=view.shortName;
+ button.dataset.battleCamera=String(mode);
+ button.setAttribute('aria-label',view.name);
+ button.setAttribute('aria-pressed','false');
+ button.addEventListener('click',()=>{
+  if(localPauseCameraChoice(mode,{hasMatch:Boolean(match),paused,online,resultShown,contextLost,rotationBlocked}))choosePilotCamera(mode);
+ });
+ pauseCameraOptions.append(button);
+}
 el('resumeButton').addEventListener('click',()=>setBattlePaused(false));
 pauseHomeButton.addEventListener('click',()=>{
  if(!match||resultShown||!paused||pauseLeaveDialog.open)return;
  if(waitingForBinding){waitingForBinding=null;renderBindings();}
- leaveRequestedFor=match;
+ const room=pausedLocalRoom();
+ leaveRequestedFor={match,room};
  pauseLeaveDialog.returnValue='';
+ if(pauseLeaveRoom)pauseLeaveRoom.hidden=!room;
+ pauseLeaveConfirm.textContent=room?'離開房間回大廳':'確認離開';
+ el('pauseLeaveMessage').textContent=room?'結束後無法繼續這場對戰。可以保留原 AI 房間來調整設定，或離開房間回大廳。':
+  returningToGarage()?'離開後會返回機庫，無法繼續這場對戰。':'離開後會回到大廳，無法繼續這場對戰。';
  pauseLeaveDialog.showModal();
 });
 pauseLeaveDialog.addEventListener('close',()=>{
  if(pauseLeaveDialog.open)return;
- const requestedMatch=leaveRequestedFor;leaveRequestedFor=null;
- // A round result or disconnect can supersede the prompt, particularly
- // online. A stale close action must never discard a newer match.
- if(!requestedMatch||match!==requestedMatch||resultShown||el('pauseBadge').hidden)return;
- if(pauseLeaveDialog.returnValue==='leave')goHome();
- else pauseHomeButton.focus({preventScroll:true});
+ const request=leaveRequestedFor;leaveRequestedFor=null;
+ // A result or disconnect can supersede an open prompt. Neither exit
+ // action may clear a later match or restore a different room.
+ if(!request||match!==request.match||resultShown||el('pauseBadge').hidden)return;
+ if(pauseLeaveDialog.returnValue==='leave')return returnToBattleEntry();
+ if(pauseLeaveDialog.returnValue==='room'&&request.room&&request.room===pausedLocalRoom())return returnToAiRoom(request.room);
+ pauseHomeButton.focus({preventScroll:true});
 });
 
 let lobbyChatTimer=null,lobbyChatBusy=false,chatGeneration=0;
@@ -2632,8 +3095,6 @@ el('roomCapacity').addEventListener('change',()=>{
 syncTeamChoices();
 function showRoomModeFields(){
  const mode=el('modeSelect').value;
- const quickTime=el('quickPracticeTimeField');
- if(quickTime)quickTime.hidden=mode==='FLAG_HOLD';
  el('roomMinutes').closest('label').hidden=mode==='FLAG_HOLD';
  el('roomFlagTarget').closest('label').hidden=mode!=='FLAG_HOLD';
  el('roomKillTarget').closest('label').hidden=mode!=='TDM';

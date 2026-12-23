@@ -54,7 +54,14 @@ async function verifyPlayerJourney(browser,url){
  await page.locator('#xtankLoadoutForm button[value="equip"]').click();
  await page.waitForFunction(()=>document.querySelector('#xtankAccountStatus')?.textContent?.includes('已套用至'),null,{timeout:20000});
  await page.locator('#xtankAccountClose').click();
-await page.locator('#xtankAccountOverlay').waitFor({state:'hidden'});await page.locator('[data-mode="FLAG_HOLD"]').click();if(await page.locator('#modeSelect').inputValue()!=='FLAG_HOLD')throw Error('Flag mode card did not set game mode');await page.locator('#lobbyCreateClose').click();assert.equal(await page.locator('#lobbyVehicleName').textContent(),'QA Pilot / S-TANK');
+ await page.locator('#xtankAccountOverlay').waitFor({state:'hidden'});
+ await page.locator('[data-mode="FLAG_HOLD"]').click();
+ assert.equal(await page.locator('#quickPracticeMode').inputValue(),'FLAG_HOLD');
+ await page.locator('#lobbyCreateToggle').click();
+ assert.equal(await page.locator('#modeSelect').inputValue(),'FLAG_HOLD','each new room starts from the visible choice');
+ await page.locator('#lobbyCreateClose').click();
+ assert.equal(await page.locator('#quickPracticeMode').inputValue(),'FLAG_HOLD','dismissing the form preserves the quick choice');
+ assert.equal(await page.locator('#lobbyVehicleName').textContent(),'QA Pilot / S-TANK');
  await page.locator('#lobbyCreateToggle').click();
  await page.locator('#advancedNetworkSetup summary').click();
  await page.locator('#serverAddress').fill('ws://127.0.0.1:8668');
@@ -77,7 +84,7 @@ await page.locator('#xtankAccountOverlay').waitFor({state:'hidden'});await page.
  // controls that also feed LAN rooms and Quick Match.
  await page.locator('#lobbyCreateToggle').click();
  await page.locator('#modeSelect').selectOption('TDM');
- await page.locator('#mapSelect').selectOption('desk');
+ await page.locator('#lobbyRoomMapPicker').selectOption('desk');
  await page.locator('#makeRoomButton').click();
  await page.locator('select[data-local-tank="2"]').selectOption('S');
  await page.locator('select[data-local-team="2"]').selectOption('1');

@@ -28,12 +28,32 @@ export function fitOwnNameplate(x,y,fullWidth,aim,state=null,mode=null){
   fit(Math.min(168,fullWidth),COMPACT_PILOT_PLATE_HEIGHT,true,previous==='hidden');
 }
 
+// Do not let an already-visible ally/opponent card paint across the pilot's
+// sight. Keep its horizontal world bearing and the same sprite/depth test.
+// Ease in near the sides without moving unrelated plates. If the only way
+// to clear the sight would detach a label from its tank, omit that label
+// rather than put it on another vehicle. No sight e.g. spectator: unchanged.
+export function contactPlateSightLift(x,y,width,height,aim){
+ if(!aim)return 0;
+ if(![x,y,width,height,aim.left,aim.right,aim.top,aim.bottom].every(Number.isFinite)||width<=0||height<=0)return null;
+ const gap=AIM_PLATE_GAP,feather=12;
+ const sideGap=Math.max(aim.left-(x+width/2),(x-width/2)-aim.right);
+ if(sideGap>=gap+feather||y-height>=aim.bottom+gap||y<=aim.top-gap)return 0;
+ const lift=(y-(aim.top-gap))*Math.min(1,Math.max(0,(gap+feather-sideGap)/feather));
+ if(lift>Math.min(26,height*.5)||y-height-lift<0)return null;
+ return lift;
+}
+
 // Perspective projection gives a stable CSS-pixel plate height even when a tank
 // is far away. Camera-space depth (not Euclidean distance) is required.
-export function plateWorldScale(depth,fov,viewportHeight,widthPx,heightPx){
- if(!(depth>0&&viewportHeight>0))return null;
+// Sprites are children of the individually normalized model. Three.js applies
+// that parent's scale in the sprite shader, so convert our world size to local
+// units once. Keep the existing world anchor, depth test, and layout footprint.
+export function plateLocalScale(depth,fov,viewportHeight,widthPx,heightPx,parentX=1,parentY=1){
+ if(!(depth>0&&viewportHeight>0&&parentX>0&&parentY>0)||
+    !Number.isFinite(parentX)||!Number.isFinite(parentY))return null;
  const unitsPerPixel=2*depth*Math.tan(fov*Math.PI/360)/viewportHeight;
- return {width:widthPx*unitsPerPixel,height:heightPx*unitsPerPixel};
+ return {width:widthPx*unitsPerPixel/parentX,height:heightPx*unitsPerPixel/parentY};
 }
 // Fast conservative camera-to-hull occlusion against authoritative map solids.
 // No geometry traversal, GPU readback or hidden-enemy marker through buildings.

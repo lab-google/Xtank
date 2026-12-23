@@ -2,7 +2,7 @@ import {localPreferencesStorage} from './browser-storage.js';
 import {xpProgress,effectiveUpgrade} from './progression.js';
 import './account.css';
 import {mountGaragePreview} from './garage-preview.js';
-import {loadBindings} from './controls.js';
+import {loadBindings,practiceEquipmentKeys} from './controls.js';
 import {TANKS,WEAPONS,ITEMS} from './simulation.js';
 import {equipmentIcon} from './equipment-icon.js';
 import {GUEST_ITEMS,GUEST_WEAPONS,movePracticeItem,readPracticeGear,savePracticeGear} from './guest-gear.js';
@@ -523,11 +523,11 @@ function guestPanel(){
  }else if(tab==='inventory'){
   let saved=readPracticeGear(localPreferencesStorage());
   let gear=guestGearDraft??saved;
-  const help='選到已裝備的道具會換位；儲存後才套用。';
+  const keys=practiceEquipmentKeys(),help='選到已裝備的道具會換位；儲存後才套用。';
   content.innerHTML=nav+'<section class="xtank-account-panel"><h2>武器／道具練習配裝</h2><p>本機儲存，直接套用下一場練習；不代表正式帳號庫存。</p><form id="xtankGuestGearForm"><label>主要出戰武器<select name="weapon">'+
   GUEST_WEAPONS.map(([id,name])=>'<option value="'+id+'" '+(gear.weapon===id?'selected':'')+'>'+name+'</option>').join('')+
-  '</select></label><h3>七格道具（從 11 種選擇）</h3><p id="xtankGuestGearMove" role="status">'+help+'</p><div class="xtank-guest-items">'+
-  Array.from({length:7},(_,i)=>'<label>F'+(i+1)+'<select name="slot_'+(i+1)+'"><option value="">— 空槽 —</option>'+
+  '</select></label><h3>七格道具（從 11 種選擇）</h3><p id="xtankGuestGearShortcuts">觸控依格號選擇；鍵盤用各格標示的按鍵選擇，再按 <kbd class="xtank-practice-key">'+escaped(keys.use)+'</kbd> 或滑鼠右鍵使用。</p><p id="xtankGuestGearMove" role="status">'+help+'</p><div class="xtank-guest-items">'+
+  keys.slots.map((key,i)=>'<label><span class="xtank-practice-slot">第 '+(i+1)+' 格 <kbd class="xtank-practice-key">'+escaped(key)+'</kbd></span><select name="slot_'+(i+1)+'"><option value="">— 空槽 —</option>'+
    GUEST_ITEMS.map(([id,name])=>'<option value="'+id+'" '+(gear.slots[i]===id?'selected':'')+'>'+name+'</option>').join('')+
    '</select></label>').join('')+
   '</div><button type="submit">儲存練習配裝</button> <button type="button" id="xtankGuestGearRevert" hidden>還原已儲存配裝</button></form><p>正式裝備上限也是 7 格；這裡只影響本機練習。</p></section>';

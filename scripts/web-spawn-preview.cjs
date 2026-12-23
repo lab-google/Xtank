@@ -34,7 +34,7 @@ async function run(){
       return fill.apply(this,arguments);
      };
      proto.fillText=function(label,x,y){
-      if(this.canvas.id==='mapPreview'&&this.fillStyle==='#091923'){
+      if(this.canvas.id==='mapPreview'&&/^[1-8]$/.test(String(label))){
        const point=this.getTransform().transformPoint({x,y});
        window.qaSpawnLabels.push([String(label),point.x,point.y]);
       }
@@ -48,7 +48,7 @@ async function run(){
      });
     });
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await $('#xtankGuestContinue').click();await $('[data-mode="'+mode+'"]').click();
+    await $('#xtankGuestContinue').click();await $('#lobbyGameSettings').click();await $('#graphicsQuality').selectOption('low');await $('[data-view=battle]').click();await $('[data-mode="'+mode+'"]').click();
     await $('#mapSelect').selectOption(mapId);
     const inspect=()=>$('#mapPreview').evaluate(canvas=>{
      const b=canvas.getBoundingClientRect(),legend=document.getElementById('mapPreviewOwnLegend');
@@ -65,8 +65,11 @@ async function run(){
       clipped:b.left<-1||b.right>innerWidth+1};
     });
     const quick=await inspect();
-    assert.equal(quick.inRoom,false);assert.equal(quick.own,null);
-    await $('#lobbyCreateToggle').click();await $('#roomCapacity').selectOption(String(capacity));
+    assert.equal(quick.inRoom,false);assert.ok(quick.own&&quick.ownLegend);
+    const scaleQuick=Math.min(quick.w,quick.h)/300,defaultOpening=(await import('../src/simulation.js')).initialTankLayout({mode,size:8}).seats[0];
+    assert.ok(Math.hypot(quick.own[0]-(quick.w-300*scaleQuick)/2-defaultOpening.x*scaleQuick,
+     quick.own[1]-(quick.h-300*scaleQuick)/2-defaultOpening.z*scaleQuick)<1);
+    await $('#lobbyCreateToggle').click();await $('#modeSelect').selectOption(mode);await $('#lobbyRoomMapPicker').selectOption(mapId);await $('#roomCapacity').selectOption(String(capacity));
     if(mode==='TDM')await $('#roomTeamCount').selectOption(String(teams));
     if(mapId==='desk'&&capacity===2){
      // A typed address alone must not promise predetermined online spawns.
@@ -117,9 +120,11 @@ async function run(){
     // Return the real map to its original lobby, without stale room marks.
     if(viewport.width===844)await $('[data-touch=pause]').tap();else await page.keyboard.press('Escape');
     await $('#pauseHomeButton').click();await $('#pauseLeaveConfirm').click();
-    await $('#lobbyCreateToggle').waitFor();
+    if(await $('#localRoomBack').isVisible())await $('#localRoomBack').click();
+    await $('#lobbyQuickStart').waitFor();
     const after=await inspect();
-    assert.equal(after.inRoom,false);assert.equal(after.own,null);
+    assert.equal(after.inRoom,false);assert.equal(after.ownLegend,quick.ownLegend);
+    assert.ok(after.own&&Math.hypot(after.own[0]-quick.own[0],after.own[1]-quick.own[1])<1,'restored quick opening within 1 canvas pixel, not the last swapped room seat');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({viewport:viewport.width,mapId,mode,capacity,teams,initial,next,own:live.tanks[0],pixels:ready.own}));
     await page.close();

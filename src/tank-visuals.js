@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {TANK_SIZE} from './simulation.js';
+import {battleSkillEnergy} from './tank-ability-brief.js';
 import {textureTankGeometry} from './tank-surface.js';
 import {finishTankVisual} from './tank-finish.js';
 import {addWedgePanelSeams,addCylinderPanelSeams} from './armor-panels.js';
@@ -69,19 +70,21 @@ export function createTankVisual(kind){
  const color=colors[kind]||colors.X;
  const armor=paint(color,.48,.44),edge=paint(new THREE.Color(color).multiplyScalar(.70),.43,.52),metal=paint(0xb9c3c9,.75,.31),dark=paint(0x111923,.24,.67);
  const light=paint(0x96e7ff,.25,.28,0x278fe9),warm=paint(0xe9972a,.3,.4,0xe87724);
- const white=paint(0xd5dbdc,.49,.43),black=paint(0x151b23,.19,.63),wheels=[],treads=[],barrels=[],engineGlows=[];
+ const white=paint(0xd5dbdc,.49,.43),black=paint(0x151b23,.19,.63),wheels=[],treads=[],trackDrives=[],barrels=[],engineGlows=[];
  const hover=kind==='X'||kind==='A'||kind==='O';
- let radar=null; // A-TANK moving sensor: self-made P-design, not confirmed historical motion.
+ let radar=null,scannerCap=null; // The A scanner is procedural, not verified original motion.
  function track(x,length,width=.29){
+  const drive={x,wheelRadius:.14,wheels:[],links:[],localTravel:0,wheelAngle:0};
+  trackDrives.push(drive);
   box(body,black,width,.31,length,x,.23,0);
   for(let i=0;i<4;i++){
-   const wheel=cyl(body,metal,.14,.14,.08,x+(x<0?-.13:.13),.22,(i-1.5)*length*.22,10);
+   const wheel=cyl(body,metal,drive.wheelRadius,drive.wheelRadius,.08,x+(x<0?-.13:.13),.22,(i-1.5)*length*.22,10);
    wheel.rotation.z=Math.PI/2;
    const side=x<0?1:-1;
    cyl(wheel,dark,.105,.105,.022,0,side*.050,0,18);
    cyl(wheel,metal,.069,.069,.018,0,side*.067,0,16);
    cyl(wheel,black,.026,.026,.025,0,side*.079,0,10);
-   wheels.push(wheel);
+   wheels.push(wheel);drive.wheels.push(wheel);
   }
   // A continuous, segmented track around two rounded end drums; the shoes
   // move around the whole loop instead of sliding only across the top.
@@ -91,13 +94,13 @@ export function createTankVisual(kind){
   const shoeGeometry=mergeGeometries([sole,cleat]);sole.dispose();cleat.dispose();
   const batch=new THREE.InstancedMesh(shoeGeometry,black,24);
   batch.name='D-track-batch';batch.castShadow=true;batch.receiveShadow=true;
-  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);body.add(batch);
+  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);body.add(batch);drive.batch=batch;
   for(let i=0;i<24;i++){
    const link=new THREE.Object3D();link.position.set(x,.407,0);
    link.userData.batch=batch;link.userData.instanceIndex=i;
    link.name='D-track-shoe';link.userData.trackOrigin=i*perimeter/24;
    link.userData.trackHalf=half;link.userData.trackRadius=rad;link.userData.trackSpan=perimeter;
-   treads.push(link);placeTrackLink(link,0);
+   treads.push(link);drive.links.push(link);placeTrackLink(link,0);
    link.updateMatrix();batch.setMatrixAt(i,link.matrix);
   }
   batch.instanceMatrix.needsUpdate=true;batch.computeBoundingBox();batch.computeBoundingSphere();
@@ -215,7 +218,11 @@ export function createTankVisual(kind){
   // rather than adding an unverified external radar dish.
   radar=new THREE.Group();radar.name='A-radar-scanner-P';turret.add(radar);
   cyl(radar,white,.15,.32,.36,0,.17,0,12);
-  cyl(radar,armor,.17,.20,.055,0,.37,0,10);
+  // Give the existing lip its own finish; geometry and idle paint stay the
+  // same. A steady emissive readout changes no external lighting.
+  const signal=armor.clone();signal.emissive.setHex(0x42dce8);signal.emissiveIntensity=0;
+  scannerCap=cyl(radar,signal,.17,.20,.055,0,.37,0,10);
+  scannerCap.name='A-scanner-status-lip';
   cyl(radar,metal,.065,.065,.02,0,.35,0,12);
   box(turret,black,.25,.19,.17,0,.13,-.25);
   barrel(0,.13,-.31,.22,black,.066);
@@ -334,27 +341,45 @@ export function createTankVisual(kind){
  // Build the complete high-detail renderable asset before measuring/scaling it.
  finishTankVisual(kind,{body,turret});
  textureTankGeometry(root,kind);
- Object.assign(root.userData,{body,turret,wheels,treads,barrels,radar,hover,kind,engineGlows,fanRotor:turret.getObjectByName('O-fan-rotor')||null});
+ Object.assign(root.userData,{body,turret,wheels,treads,trackDrives,barrels,radar,scannerCap,hover,kind,engineGlows,fanRotor:turret.getObjectByName('O-fan-rotor')||null});
  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3());
  const scale=TANK_SIZE/Math.max(size.x,size.z);
  root.scale.setScalar(scale);
  return root;
 }
-export function animateTankVisual(root,t,dt,time){
- const {body,wheels,treads,hover,radar,barrels,engineGlows}=root.userData;
+// The pilot HUD and the rendered scanner read the same ability phase. Item
+// radar, NPCs, observers and garage preview cannot light this private cue.
+export function syncPilotScannerVisual(root,tank,ownsCue){
+ const cap=root?.userData.scannerCap;
+ if(!cap)return;
+ const phase=tank?.kind==='A'?battleSkillEnergy(tank,ownsCue):null;
+ const on=phase==='draining'||phase==='low';
+ const intensity=on?1.05:0;
+ if(cap.material.emissiveIntensity!==intensity)cap.material.emissiveIntensity=intensity;
+}
+export function animateTankVisual(root,t,dt,time,renderedDrive=null){
+ const {body,trackDrives,hover,radar,barrels,engineGlows}=root.userData;
  if(!body)return;
  const speed=Math.hypot(t.vx||0,t.vz||0);
- const forward=-(t.vx||0)*Math.sin(t.yaw||0)-(t.vz||0)*Math.cos(t.yaw||0);
- for(const wheel of wheels)wheel.rotateY(forward*dt*4);
- if(treads?.length){
-  // Each link advances along a small closed path on top of the track.
-  // It wraps at the underside near the nose/tail; reverse driving reverses it.
-  root.userData.trackTravel=(root.userData.trackTravel||0)+forward*dt*.24;
-  for(const link of treads){
-   placeTrackLink(link,root.userData.trackTravel);
-   link.updateMatrix();link.userData.batch.setMatrixAt(link.userData.instanceIndex,link.matrix);
+ if(trackDrives?.length){
+  const forward=-(t.vx||0)*Math.sin(t.yaw||0)-(t.vz||0)*Math.cos(t.yaw||0);
+  const worldTravel=renderedDrive?.distance??forward*dt;
+  // The contacts are in model units, while rendered displacement is in
+  // world units. The outside belt also travels farther through a turn.
+  const center=worldTravel/root.scale.z,turn=renderedDrive?.turn??0;
+  for(const drive of trackDrives){
+   const step=center+turn*drive.x;
+   if(Math.abs(step)<1e-9)continue; // A stopped track must not creep.
+   drive.localTravel+=step;
+   const roll=step/drive.wheelRadius;
+   drive.wheelAngle+=roll;
+   for(const wheel of drive.wheels)wheel.rotateY(roll);
+   for(const link of drive.links){
+    placeTrackLink(link,drive.localTravel);
+    link.updateMatrix();drive.batch.setMatrixAt(link.userData.instanceIndex,link.matrix);
+   }
+   drive.batch.instanceMatrix.needsUpdate=true;
   }
-  for(const batch of new Set(treads.map(l=>l.userData.batch)))batch.instanceMatrix.needsUpdate=true;
  }
  if(hover)body.position.y=.09+Math.sin(time*5+(t.x||0))*.045;
  const intensity=Math.min(1,speed/12);

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {applyMapFinish,railwayArmorUV} from './map-materials.js';
-import {isClassicMap} from './classic-maps.js';
+import {applySeoulHallPlatformUV,createSeoulHallPlatformMaterial} from './seoul-hall-platform.js';
+import {applySeoulGateFacadeUV,createSeoulGateFacadeMaterial} from './seoul-gate-facade.js';
+import {CLASSIC_MAPS,isClassicMap} from './classic-maps.js';
+import {railTurnoutMarkings} from './rail-turnout-markings.js';
 import {classicSolidLayers,hasSteppedRoof,railwayArmorProfile,hasContinuousRoof,continuousRoofRings} from './classic-map-volumes.js';
 const mat=(color,roughness=.72,metalness=.04)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 function mesh(group,geometry,material,x,y,z,shadow=true){
@@ -128,25 +131,27 @@ function courtyardWall(g,o){
  return g;
 }
 
-export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
+export function createClassicObstacle(mapId,o,sharedMaterial=null){
  if(!isClassicMap(mapId)||o.type!=='box')throw Error('INVALID_CLASSIC_OBSTACLE');
  const g=new THREE.Group(),w=o.x2-o.x1,d=o.z2-o.z1,h=o.height;
  g.name=o.name;g.position.set((o.x1+o.x2)/2,0,(o.z1+o.z2)/2);
  g.userData.collidable=true;g.userData.obstacleName=o.name;
- if(mapId==='railway')return railwayArmor(g,o,sharedRailwayMaterial);
+ if(mapId==='railway')return railwayArmor(g,o,sharedMaterial);
  if(mapId==='seoul'&&o.style==='wall')return courtyardWall(g,o);
  // All solid layers are shared with the authoritative projectile geometry.
  // Fine panels are surface markings (planes), never detached solid props.
  const seoul=mapId==='seoul',hall=o.style==='hall',gate=o.style==='gate',locomotive=o.style==='locomotive',coach=o.style==='coach',freight=o.style==='freight',wagon=['wagon','locomotive','coach','freight'].includes(o.style);
- const lower=mat(seoul?0x8d877a:0x333b40),body=mat(seoul?0xd2b788:locomotive?0x284953:coach?0x315a74:freight?0x914c35:wagon?0x466b64:0x9d8f74,.72,seoul?.03:.32);
+ const bakedGate=seoul&&gate;
+ const stonePlatform=seoul&&hall;
+ const lower=stonePlatform?createSeoulHallPlatformMaterial():mat(seoul?0x8d877a:0x333b40),body=bakedGate?(sharedMaterial??createSeoulGateFacadeMaterial()):mat(seoul?0xd2b788:locomotive?0x284953:coach?0x315a74:freight?0x914c35:wagon?0x466b64:0x9d8f74,.72,seoul?.03:.32);
  const top=mat(seoul?0x33474c:wagon?0x556268:0x756c5b,.52,seoul?.05:.42);
  const trim=mat(seoul?0x9d4932:0xcab585,.64,.16),windowMat=mat(seoul?0x2b5148:0x233948,.45,.15);
  const highlight=mat(seoul?0x82928a:0x8e9b9e,.54,.25),dark=mat(seoul?0x41463d:0x263139,.75,.12);
  const dancheong=seoul&&(hall||gate)?[mat(0x325c54),trim,mat(0xc7a45e),mat(0x40546a)]:[];
  const layers=classicSolidLayers(o),base=layers[0].y1,wallTop=layers[1].y1,roof=h-wallTop,stepped=hasSteppedRoof(o),markings=new Map();
  const continuous=seoul&&hasContinuousRoof(o),ridge=continuous?continuousRoofRings(o).at(-1):layers.at(-1);
- applyMapFinish(lower,seoul?'stone':'steel',{repeatX:4,repeatY:2,bump:.06});
- applyMapFinish(body,seoul?'paint':'steel',{repeatX:4,repeatY:2,bump:.045});
+ if(!stonePlatform)applyMapFinish(lower,seoul?'stone':'steel',{repeatX:4,repeatY:2,bump:.06});
+ if(!bakedGate)applyMapFinish(body,seoul?'paint':'steel',{repeatX:4,repeatY:2,bump:.045});
  applyMapFinish(top,seoul?'tile':'steel',{repeatX:3,repeatY:2,bump:.07});
  applyMapFinish(trim,seoul?'wood':'steel',{repeatX:2,repeatY:1,bump:.025});
  function mark(material,x,y,z,width,height,rx,ry){
@@ -158,6 +163,8 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
   const material=layer.kind==='base'?lower:layer.kind==='body'?body:top;
   const part=box(g,material,layer.w,layer.y1-layer.y0,layer.d,0,(layer.y0+layer.y1)/2,0);
   part.name='solid-'+layer.kind;part.userData.solidLayer=true;
+  if(stonePlatform&&layer.kind==='base')applySeoulHallPlatformUV(part.geometry,layer.w,layer.d,layer.y1-layer.y0);
+  if(bakedGate&&layer.kind==='body')applySeoulGateFacadeUV(part.geometry,layer.w,layer.d);
  }
  if(continuous){
   const roofMesh=mesh(g,createContinuousRoofGeometry(o),top,0,0,0);
@@ -175,12 +182,18 @@ export function createClassicObstacle(mapId,o,sharedRailwayMaterial=null){
  }
  for(const axis of ['x','z'])for(const sign of [-1,1]){
   const span=axis==='z'?w:d;
+  if(bakedGate){
+   // The closed doors, lattices and red bands are on the real opaque body
+   // surface. Keep the original stone courses below it and no body decals.
+   for(let k=0;k<5;k++)face(axis,sign,0,base*(.12+k*.17),span*.98,base*.045,highlight,k%2);
+   continue;
+  }
   face(axis,sign,0,base+.06*h,span*.98,.07*h,trim);
   face(axis,sign,0,h-roof-.055*h,span*.98,.085*h,trim);
   if(seoul&&(hall||gate)){
    // Raised stone platform and multicolour dancheong bands. These are
    // inlays on a solid surface, not hollow gates or pass-through steps.
-   for(let k=0;k<5;k++)face(axis,sign,0,base*(.12+k*.17),span*.98,base*.045,highlight,k%2);
+   if(!stonePlatform)for(let k=0;k<5;k++)face(axis,sign,0,base*(.12+k*.17),span*.98,base*.045,highlight,k%2);
    const bands=[0x325c54,0x9d4932,0xc7a45e,0x40546a];
    bands.forEach((c,k)=>face(axis,sign,0,h-roof-h*.015-k*h*.026,span*.98,h*.019,dancheong[k],1));
    if(hall){
@@ -389,9 +402,14 @@ export function createClassicFloor(mapId,width,depth){
   for(let z=5;z<depth;z+=8)if(![[68,80],[138,162],[220,232]].some(([lo,hi])=>z+2>=lo&&z-2<=hi))put(2,width/2,z,.20,4,1);
   for(const x of [112,188])for(const z of [75,225])
    for(let j=0;j<9;j++)put(2,x,z-8+j*2,3,.55,1);
+  // Paired dash rows outline actual connections from the apron into the
+  // long track lane. Their shape reads in grayscale and has no glow.
+  for(const mark of railTurnoutMarkings(CLASSIC_MAPS.railway.obstacles,width,depth))
+   put(4,mark.x,mark.z,mark.w,mark.d,3);
  }
- const palette=mapId==='seoul'?[mat(0xa99f91,.86),mat(0xb9ad9a,.86),mat(0xc4b9a6,.86),mat(0x82796b,.92)]:[mat(0x42474a,.88,.18),mat(0x6a757d,.62,.48),mat(0x7f8585,.89),mat(0x31393e,.90,.18)];
- palette.forEach((m,i)=>applyMapFinish(m,mapId==='seoul'?'stone':['steelplate','steel','paint','steelplate'][i],{repeatX:2,repeatY:2,bump:.055}));
+ const palette=mapId==='seoul'?[mat(0xa99f91,.86),mat(0xb9ad9a,.86),mat(0xc4b9a6,.86),mat(0x82796b,.92)]:[mat(0x42474a,.88,.18),mat(0x6a757d,.62,.48),mat(0x7f8585,.89),mat(0x31393e,.90,.18),mat(0xe1ae5a,.94,0)];
+ palette.forEach((m,i)=>applyMapFinish(m,mapId==='seoul'?'stone':['steelplate','steel','paint','steelplate','paint'][i],{repeatX:2,repeatY:2,bump:.055}));
+ if(mapId==='railway')palette[4].name='rail-outer-turnout-matte-paint';
  batches(g,entries,palette,-1,true);
  return g;
 }

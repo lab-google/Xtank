@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {frameBudget,renderCadenceMs} from '../src/frame-budget.js';
+import {battleRenderMode,frameBudget,renderCadenceMs} from '../src/frame-budget.js';
 test('normal foreground at 60 Hz yields one tick per frame',()=>{
  let remainder=0,total=0;
  for(let i=0;i<3600;i++){const b=frameBudget(1/60,remainder);remainder=b.remainder;total+=b.steps;}
@@ -58,4 +58,16 @@ test('adaptive redraw throttles only slow/software GPUs, never the fixed 20 Hz s
  assert.equal(renderCadenceMs({qualityReduced:true,renderFrameLagMs:33}),0);
  const tick=frameBudget(.2,0,{frequency:20,maxSteps:6});
  assert.equal(tick.steps,4,'render throttling must not change authoritative physics steps');
+});
+
+
+test('frozen solo rounds draw only on invalidation; this does not advance the scene',()=>{
+ assert.equal(battleRenderMode({paused:true}),'idle');
+ assert.equal(battleRenderMode({paused:true,invalidated:true}),'repaint');
+ assert.equal(battleRenderMode({paused:true,invalidated:false}),'idle');
+});
+test('live, online pause overlays, and post-result rendering keep the established path',()=>{
+ assert.equal(battleRenderMode({paused:false}),'live');
+ assert.equal(battleRenderMode({paused:true,networked:true}),'live');
+ assert.equal(battleRenderMode({paused:true,complete:true}),'live');
 });

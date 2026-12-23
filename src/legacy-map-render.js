@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {legacySolidParts} from './legacy-map-volumes.js';
 // Render precisely the same solid parts that the headless engine uses.
-export function renderLegacySolid(root,o,palette){
- for(const p of legacySolidParts(o)){
+export function renderLegacySolid(root,o,palette,parts=legacySolidParts(o)){
+ for(const p of parts){
   const geo=p.type==='profile'?new THREE.LatheGeometry(p.points.map(([r,y])=>new THREE.Vector2(r,y)),128):new THREE.BoxGeometry(p.w,p.h,p.d);
   const mesh=new THREE.Mesh(geo,palette[p.role]||palette.body);
   if(p.type==='box')mesh.position.set(p.x,p.y,p.z);

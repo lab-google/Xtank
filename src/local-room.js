@@ -1,4 +1,5 @@
 import {initialTankLayout,TANKS} from './simulation.js';
+import {localBattleRule} from './battle-rule-copy.js';
 
 // This is a PREVIEW of an offline AI match, not a network player lobby.
 // Real tank kinds and their spawn locations are decided by Game at start.
@@ -12,10 +13,13 @@ export function setLocalRoomSettings(panel,settings){
 }
 export function getLocalRoomSettings(panel){return localRoomSettings.get(panel)??null;}
 
-// Match results can return to a committed, still-open local AI room only.
-// Distinct from restarting immediately or discarding the room at the hub.
-export function completedLocalRoom({panel,ended,online,spectating}){
- return ended&&!online&&!spectating&&panel&&!panel.hidden&&getLocalRoomSettings(panel)?panel:null;
+// Results and a confirmed early exit may reuse the committed AI room from
+// which the match was launched. Quick practice and network play have none.
+export function committedLocalRoom({panel,online,spectating}){
+ return !online&&!spectating&&panel&&!panel.hidden&&getLocalRoomSettings(panel)?panel:null;
+}
+export function completedLocalRoom({ended,...state}){
+ return ended?committedLocalRoom(state):null;
 }
 
 function localRoomShape({capacity=8,mode='TDM',teamCount=2}={}){
@@ -41,12 +45,19 @@ export function localRoomRoster({capacity=8,mode='TDM',teamCount=2,playerName='�
   team:assigned(seat)
  }));
 }
+// Quick practice launches with Game's default seat order. Only a room
+// creation draft projects custom assignments; a committed room owns its seats.
+export function localOpeningPreview({mode,size,teamCount,source,assignments=null}){
+ const teamAssignments=source==='room'?assignments:
+  source==='draft'&&mode!=='FFA'?localRoomRoster({capacity:size,mode,teamCount}).map(seat=>seat.team):null;
+ const {seats}=initialTankLayout({mode,size,teamCount,teamAssignments});
+ const own=source==='quick'||source==='room'?seats.find(seat=>seat.id==='player'):null;
+ return {seats,own};
+}
 export function localRoomSummary({capacity=8,mode='TDM',mapName='巨型書桌',minutes=10,killTarget=30,flagTarget=5,teamCount=2}={}){
  const roster=localRoomRoster({capacity,mode,teamCount});
- const modeLabel=mode==='FLAG_HOLD'?'奪旗':mode==='FFA'?'個人混戰':'團隊人頭數';
- const finish=mode==='FLAG_HOLD'?'先取得 '+flagTarget+' 旗分':
-  mode==='FFA'?minutes+' 分鐘結束':
-  '先達 '+killTarget+' 擊殺或 '+minutes+' 分鐘結束';
+ const rule=localBattleRule({mode,target:Number(mode==='FLAG_HOLD'?flagTarget:killTarget),initialSeconds:Number(minutes)*60});
+ const modeLabel=rule?.modeLabel??'對戰',finish=rule?.description??'請確認房間規則';
  return `${mapName} · ${modeLabel} · ${roster.length} 台（1 真人＋${roster.length-1} 電腦） · ${finish}`;
 }
 

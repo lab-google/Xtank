@@ -567,3 +567,26 @@
  box-shadow:inset 0 0 0 1px #f09670;outline:1px solid #f09670;outline-offset:-1px
 }
 #hud #hudSkillEnergy .classic-hud-meter-title{gap:3px}
+
+/* Temporary own-item duration sits beside the status panel, without moving
+   existing counters, aim, inventory slots or any touch target. */
+#pilotTimedEffectChips{position:absolute;z-index:1;inset-inline-start:calc(100% + 6px);inset-block-start:3px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;inline-size:max-content;pointer-events:none}
+#pilotTimedEffectChips[hidden],#pilotTimedEffectChips>p[hidden]{display:none!important}
+#pilotTimedEffectChips>p{display:flex;align-items:baseline;gap:3px;margin:0;padding:3px 5px;border:1px solid #91c4ba;border-inline-start:3px solid #8ae6bd;border-radius:4px;background:#092326;color:#edfff2;font-size:11px;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+#pilotTimedEffectChips>[data-pilot-timed-effect="radar_ping"]{border-inline-start-color:#92c6fa;background:#142b42;color:#eff7ff}
+#pilotTimedEffectChips>p span{min-inline-size:1ch;text-align:end}
+#pilotTimedEffectChips>p small{font-size:.82em}
+#pilotTimedEffectStatus{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+@media(pointer:fine) and (min-width:960px), (max-width:479px){
+ #pilotTimedEffectChips{inset-inline-start:0;inset-block-start:auto;inset-block-end:calc(100% + 5px);flex-direction:row}
+}
+
+/* Existing player shield rail: feedback does not enlarge the wing or cover
+   the folded-equipment controls on a short landscape screen. */
+#hud .classic-shield-title{gap:3px;align-items:center}
+#hud .classic-shield-title>span,#hud #shieldText{white-space:nowrap}
+#hudShieldRecharge{margin-inline-start:auto;white-space:nowrap;font-size:10px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:normal}
+#hudShieldRecharge[hidden]{display:none}
+#hudShieldRecharge[data-phase="waiting"]{color:#ffdc96}
+#hudShieldRecharge[data-phase="charging"]{color:#96e8ff}
+@media(pointer:coarse){#hudShieldRecharge{font-size:9px}}

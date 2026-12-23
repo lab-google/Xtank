@@ -5,6 +5,7 @@ import {planGroundRoute,walkableSegment} from './navigation.js';
 import {flagHomeBase} from './flag-home-base.js';
 import {ABILITY_ENERGY_PER_SECOND,SKILL_ENERGY_RESERVE} from './tank-ability-brief.js';
 import {itemAvailability} from './item-availability.js';
+import {shieldRechargeStarted,SHIELD_RECHARGE_PER_SECOND} from './shield-recharge.js';
 import {CLASSIC_MAPS} from './classic-maps.js';
 import {nearbyObstacles} from './obstacle-spatial-index.js';
 import {hasSteppedRoof,intersectsClassicRoof} from './classic-map-volumes.js';
@@ -543,8 +544,8 @@ export class Game {
       for(const key of ['cooldown','repairCooldown','boostCooldown','boostTime','shieldCooldown','radarCooldown','radarTime','smokeCooldown','teamRepairCooldown','stunTime','slowTime']) t[key]=Math.max(0,(t[key]||0)-dt);
        for(const [item,remaining] of Object.entries(t.itemCooldowns||{}))t.itemCooldowns[item]=Math.max(0,remaining-dt);
       if(!t.alive){t.respawn-=dt;if(t.respawn<=0)this.respawnTank(t);continue;}
-      // Shield recovery after the last 6s with no damage (prototype).
-      if(this.tick-t.lastDamage>6)t.shield=Math.min(t.maxShield,t.shield+4*dt);
+      // Keep the established passive recovery timing and rate.
+      if(shieldRechargeStarted(this.tick,t.lastDamage))t.shield=Math.min(t.maxShield,t.shield+SHIELD_RECHARGE_PER_SECOND*dt);
       if(activeAbilityDt>0){t.hp=Math.max(SKILL_ENERGY_RESERVE,t.hp-ABILITY_ENERGY_PER_SECOND*activeAbilityDt);if(t.hp<=SKILL_ENERGY_RESERVE+1e-8){t.hp=SKILL_ENERGY_RESERVE;t.abilityTime=0;t.abilityDrain=0;}}
       if(this.humanIds?this.humanIds.has(t.id):t.id==='player'){
         const cmd=this.humanIds ? inputsById[t.id]||{} : input;

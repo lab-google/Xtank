@@ -55,6 +55,29 @@ async function run(){
         assert.equal(await page.locator('#itemList').isVisible(),false,'desktop item strip cannot obscure landscape touch aim');
         if(width>=480){
           const client=await page.context().newCDPSession(page);
+          if(width>=540){
+            const sight=await page.evaluate(()=>{
+              const state=xtankDiagnostics(),pilot=state.screen.find(m=>m.id==='player');
+              const rail=document.querySelector('.touch-actions');
+              const point={x:Math.floor(pilot.x+23),y:Math.floor(pilot.y+6)};
+              return {point,yaw:state.view.yaw,weapon:state.controls.selectedWeapon,
+                gap:rail.getBoundingClientRect().left-pilot.x,
+                actionWidths:[...rail.querySelectorAll('button')].map(button=>button.getBoundingClientRect().width),
+                target:document.elementFromPoint(point.x,point.y)?.tagName};
+            });
+            assert.equal(sight.target,'CANVAS','the player-side steering gesture must hit canvas, not a thumb action');
+            assert.ok(sight.gap>=46,'reserve a clear lane beside the player chassis: '+sight.gap);
+            assert.ok(sight.actionWidths.every(w=>w>=48),'keeping aim clear cannot shrink the four-column actions below 48 CSS px');
+            await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[sight.point]});
+            try{
+              for(const step of [12,25,38,49])await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:sight.point.x-step,y:sight.point.y}]});
+            }finally{await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+            const after=await page.evaluate(()=>{const d=xtankDiagnostics();return {yaw:d.view.yaw,weapon:d.controls.selectedWeapon,paused:d.paused};});
+            assert.ok(Math.atan2(Math.sin(after.yaw-sight.yaw),Math.cos(after.yaw-sight.yaw))>.23,'the normal canvas path turns the view');
+            assert.equal(after.weapon,sight.weapon,'the same swipe must not activate any thumb action');
+            assert.equal(after.paused,false);
+            console.log('PILOT LANE',width+'×'+height,'clearance',sight.gap,'minimum action',Math.min(...sight.actionWidths));
+          }
           const skill=page.locator('#touchAbilityButton');
           const bounds=await skill.boundingBox();
           const point={x:Math.ceil(bounds.x)+8,y:Math.round(bounds.y+bounds.height/2)};

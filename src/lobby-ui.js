@@ -1,13 +1,14 @@
 import './lobby-ui.css';
 import './classic-ui.css';
 import {getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,localRoomTeamName,setLocalRoomSettings,swapLocalRoomTeams,LOCAL_TANK_KINDS} from './local-room.js';
-import {TEAM_COLORS,colorHex} from './team-palette.js';
+import {TEAM_COLORS,colorHex,normalizeTeamColors,teamScoreMarker} from './team-palette.js';
 import {MAPS} from './simulation.js';
 const $=s=>document.querySelector(s);
 const qa=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('qa_guest')==='1';
 if(!qa){
  // Final lobby layout is already in index.html. Bind interactions, do not move controls.
- const side=$('.lobby-sidebar'),battle=$('.lobby-battle'),settings=$('.lobby-settings'),modes=$('.lobby-modes'),rooms=$('.lobby-rooms'),create=$('.lobby-create'),join=$('.lobby-join'),room=$('#networkLobby'),localRoom=$('.lobby-local-room'),start=$('#startButton'),cap=$('#roomCapacity'),chat=$('.lobby-chat'),status=$('#networkStatus'),pickers=$('.lobby-quick-pickers'),quickActions=$('.lobby-quick-actions'),quickStart=$('#lobbyQuickStart');
+ let suspendedForCreate=false;
+ const side=$('.lobby-sidebar'),battle=$('.lobby-battle'),settings=$('.lobby-settings'),modes=$('.lobby-modes'),rooms=$('.lobby-rooms'),create=$('.lobby-create'),join=$('.lobby-join'),room=$('#networkLobby'),localRoom=$('.lobby-local-room'),start=$('#startButton'),cap=$('#roomCapacity'),chat=$('.lobby-chat'),status=$('#networkStatus'),quick=$('.lobby-quick'),quickMode=$('#quickPracticeMode'),quickStart=$('#lobbyQuickStart');
  $('#lobbyStatsButton').onclick=()=>window.xtankAccount?.showBattleStats?.();
  $('#lobbyChangeTank').onclick=()=>$('#hubGarageButton').click();
  const ai=$('#lobbyAiNote');const update=()=>ai.textContent='房間容量 '+cap.value+' 人；真人不足時，由 AI 補足空位。';cap.addEventListener('change',update);update();
@@ -28,29 +29,23 @@ if(!qa){
  serverField.addEventListener('input',updateLobbyConnectivity);
  serverField.addEventListener('change',updateLobbyConnectivity);
  updateLobbyConnectivity();
- // Move the same schematic, not a second canvas with a competing source of
- // map settings. A room draft always draws the real room, never Quick Start.
+ // One preview, using the draft owned by the active surface.
  const mapPreview=$('#mapPreview').closest('.map-preview'),mapAnchor=document.createComment('lobby map position');
- const roomMap=$('#localRoomMap');mapPreview.before(mapAnchor);
- // The creation form exposes the same map draft as the lobby. The existing
- // map input remains canonical for preview, quick play, local and LAN build.
+ const roomMap=$('#localRoomMap'),draftMap=$('#lobbyCreateMap');mapPreview.before(mapAnchor);
  const mapChoice=$('#mapSelect'),creationMap=$('#lobbyRoomMapPicker');
  creationMap.replaceChildren(...Array.from(mapChoice.options,option=>option.cloneNode(true)));
- const syncCreationMap=()=>{creationMap.value=mapChoice.value;};
- mapChoice.addEventListener('change',syncCreationMap);
- creationMap.addEventListener('change',()=>{
-  if(mapChoice.value===creationMap.value)return;
-  mapChoice.value=creationMap.value;
-  mapChoice.dispatchEvent(new Event('change',{bubbles:true}));
- });
- syncCreationMap();
- const syncQuick=()=>{
-  quickStart.disabled=start.disabled||!room.hidden||!localRoom.hidden;
-  quickActions.hidden=!room.hidden||!localRoom.hidden;pickers.hidden=!room.hidden||!localRoom.hidden;modes.hidden=!room.hidden||!localRoom.hidden;
-  if(localRoom.hidden&&mapPreview.previousSibling!==mapAnchor)mapAnchor.after(mapPreview);
-  if(!localRoom.hidden&&mapPreview.parentNode!==roomMap)roomMap.append(mapPreview);
+ const syncLobbyStage=()=>{
+  const blocked=!room.hidden||!localRoom.hidden||!create.hidden;
+  quickStart.disabled=start.disabled||blocked;
+  quick.hidden=blocked;modes.hidden=blocked;
+  const destination=!localRoom.hidden?roomMap:!create.hidden?draftMap:null;
+  if(destination&&mapPreview.parentNode!==destination)destination.append(mapPreview);
+  else if(!destination&&mapPreview.previousSibling!==mapAnchor)mapAnchor.after(mapPreview);
+  document.dispatchEvent(new Event('xtank-local-room-layout'));
  };
- const watchQuick=new MutationObserver(syncQuick);for(const node of [start,room,localRoom])watchQuick.observe(node,{attributes:true,attributeFilter:['hidden','disabled']});syncQuick();
+ const watchLobbyStage=new MutationObserver(syncLobbyStage);
+ for(const node of [start,room,localRoom,create])watchLobbyStage.observe(node,{attributes:true,attributeFilter:['hidden','disabled']});
+ syncLobbyStage();
  const chatSend=chat.querySelector('#globalChatSend'),chatInput=chat.querySelector('#globalChatInput');
  const syncChatInput=()=>{chatInput.disabled=chatSend.disabled;chatInput.placeholder=chatSend.disabled?'連線後才能聊天':'輸入大廳訊息';};new MutationObserver(syncChatInput).observe(chatSend,{attributes:true,attributeFilter:['disabled']});syncChatInput();
  const localEditor=$('#localRoomEdit'),editorFields=localEditor.querySelector('.network-grid');
@@ -149,10 +144,14 @@ if(!qa){
  };
  for(const event of ['input','change'])create.addEventListener(event,recheckCreationIssue);
  const closeLocalRoomSettings=()=>{localEditor.open=false;resetSwap();$('#localRoomMapPanel').open=true;setLocalRoomSettings(localRoom,null);};
- new MutationObserver(()=>{
-  if(!localRoom.hidden||!getLocalRoomSettings(localRoom))return;
+ // The hidden room is normally discarded. Only an active replacement draft
+ // may temporarily cover it; keep the actual committed settings and controls.
+ const roomVisibility=new MutationObserver(()=>{
+  if(!localRoom.hidden||!getLocalRoomSettings(localRoom)||(suspendedForCreate&&!create.hidden))return;
+  suspendedForCreate=false;
   closeLocalRoomSettings();document.dispatchEvent(new Event('xtank-local-room-layout'));
- }).observe(localRoom,{attributes:true,attributeFilter:['hidden']});
+ });
+ for(const panel of [localRoom,create])roomVisibility.observe(panel,{attributes:true,attributeFilter:['hidden']});
  let refreshLocalRoom=()=>{};
  const draftValues=()=>Object.fromEntries(fieldSpecs.filter(({draft})=>!draft.disabled).map(({key,draft})=>[key,draft.value]));
  function validateDraft(){
@@ -185,13 +184,43 @@ if(!qa){
   refreshLocalRoom();document.dispatchEvent(new Event('xtank-local-room-layout'));
  };
  const switchView=name=>{battle.hidden=name!=='battle';settings.hidden=name!=='settings';side.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('selected',b.dataset.view===name));};
- const leaveLocalRoom=()=>{localRoom.hidden=true;closeLocalRoomSettings();start.disabled=!$('#startupWarning').hidden;document.dispatchEvent(new Event('xtank-local-room-layout'));};
+ const leaveLocalRoom=()=>{suspendedForCreate=false;localRoom.hidden=true;closeLocalRoomSettings();start.disabled=!$('#startupWarning').hidden;document.dispatchEvent(new Event('xtank-local-room-layout'));};
  side.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view));
  $('#lobbyGameSettings').onclick=()=>switchView('settings');
- const syncModeCards=()=>modes.querySelectorAll('[data-mode]').forEach(b=>{const selected=b.dataset.mode===$('#modeSelect').value;b.classList.toggle('is-active',selected);b.setAttribute('aria-pressed',String(selected));});
- $('#modeSelect').addEventListener('change',syncModeCards);syncModeCards();
- modes.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{const select=$('#modeSelect');select.value=button.dataset.mode;select.dispatchEvent(new Event('change',{bubbles:true}));});
- $('#lobbyCreateToggle').onclick=()=>{leaveLocalRoom();create.hidden=false;create.scrollIntoView({block:'nearest'});};$('#lobbyCreateClose').onclick=()=>{showCreationIssue(null);create.hidden=true;};
+ const syncModeCards=()=>{
+  for(const button of modes.querySelectorAll('[data-mode]')){
+   const selected=button.dataset.mode===quickMode.value;
+   button.classList.toggle('is-active',selected);button.setAttribute('aria-pressed',String(selected));
+  }
+  $('#quickPracticeTimeField').hidden=quickMode.value==='FLAG_HOLD';
+ };
+ quickMode.addEventListener('change',syncModeCards);syncModeCards();
+ modes.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
+  quickMode.value=button.dataset.mode;quickMode.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ $('#lobbyCreateToggle').onclick=()=>{
+  if(!room.hidden||!create.hidden)return;
+  // Opening a replacement form is not the action that leaves the current room.
+  if(!localRoom.hidden&&getLocalRoomSettings(localRoom)){
+   suspendedForCreate=true;localRoom.hidden=true;
+  }else leaveLocalRoom();
+  $('#lobbyCreateClose').textContent=suspendedForCreate?'返回原 AI 房間':'返回';
+  // Seed a new form once; editing it never updates the visible Quick draft.
+  creationMap.value=mapChoice.value;modeSelect.value=quickMode.value;
+  create.hidden=false;modeSelect.dispatchEvent(new Event('change',{bubbles:true}));syncLobbyStage();
+  modeSelect.focus({preventScroll:true});create.scrollIntoView({block:'start'});
+ };
+ $('#lobbyCreateClose').onclick=()=>{
+  showCreationIssue(null);
+  const resume=suspendedForCreate&&room.hidden&&getLocalRoomSettings(localRoom);
+  suspendedForCreate=false;create.hidden=true;
+  if(resume){
+   localRoom.hidden=false;refreshLocalRoom();syncLobbyStage();
+   $('#localRoomInfo').scrollIntoView({block:'center'});editorSummary.focus({preventScroll:true});
+  }else{
+   syncLobbyStage();modes.querySelector('[aria-pressed="true"]')?.focus();
+  }
+ };
  $('#localRoomBack').onclick=()=>{leaveLocalRoom();create.hidden=true;};
  $('#makeRoomButton').addEventListener('click',event=>{if($('#serverAddress').value.trim())return;event.preventDefault();event.stopImmediatePropagation();const v=window.xtankAccount?.getActiveVehicle?.()||(window.xtankAccount?.isQaGuest?.()?{name:$('#playerName').value.trim()||'遊客',tank_id:$('#tankSelect').value}:null);if(!v)return;const count=Number(cap.value),mode=$('#modeSelect').value;
  const issue=settingIssue(mode,readCreationRule);
@@ -200,6 +229,8 @@ if(!qa){
  const settings={capacity:count,mode,teamCount:Number($('#roomTeamCount').value),
   ...Object.fromEntries(fieldSpecs.map(({key})=>[key,readCreationRule(key)])),
   roomName:$('#roomName').value.trim()||v.name+' 的房間',playerName:v.name,tankKind:v.tank_id};
+ // Validation succeeded: retire the previous editor and settings only now.
+ suspendedForCreate=false;closeLocalRoomSettings();
  setLocalRoomSettings(localRoom,settings);
  const teamLimit=mode==='FLAG_HOLD'?2:Math.max(2,Math.min(count,settings.teamCount));
  const colors=document.createElement('div');colors.className='local-team-colors';colors.setAttribute('aria-label','隊伍顏色');
@@ -212,6 +243,7 @@ if(!qa){
   colors.addEventListener('input',()=>{
    const current=getLocalRoomSettings(localRoom);if(!current)return;
    setLocalRoomSettings(localRoom,{...current,teamColors:[...colors.querySelectorAll('input')].map(c=>c.value)});
+   refreshLocalRoom();
    document.dispatchEvent(new Event('xtank-local-room-layout'));
   });
  }
@@ -252,11 +284,13 @@ if(!qa){
   const formation=localRoomFormation(draftTeams(),selected);
   teamPlanner.hidden=false;
   teamCapacity.hidden=mode==='FFA';swapPanel.hidden=mode==='FFA';teamWarning.hidden=mode==='FFA';
+  const teamPalette=mode==='TDM'?normalizeTeamColors(selected.teamColors):null;
   teamCapacity.replaceChildren(...formation.rows.map(row=>{
    const li=document.createElement('li');li.dataset.team=row.team;
    if(row.own)li.dataset.ownTeam='';
    if(!row.count)li.dataset.teamIssue='';
    const title=document.createElement('strong');title.textContent=row.name+(row.own?'（我方）':'');
+   if(teamPalette)title.prepend(teamScoreMarker(row.team,teamPalette));
    const count=document.createElement('span');count.textContent=row.count+' 台';
    li.append(title,count);return li;
   }));

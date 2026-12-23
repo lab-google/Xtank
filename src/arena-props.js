@@ -1,8 +1,12 @@
+import {createCapacitorLidMaterial} from './capacitor-lid.js';
+import {legacySolidParts} from './legacy-map-volumes.js';
 import {CHIP_SIDE_CONTACTS,chipContactOffset} from './circuit-fanout.js';
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {renderLegacySolid} from './legacy-map-render.js';
 import {applyMapFinish} from './map-materials.js';
+import {chipPackageFinish,chipPackageUV} from './chip-package-finish.js';
+import {applyDeskPencilFinish} from './desk-pencil-finish.js';
 
 // Self-authored recognizable objects, built to the current collision envelope.
 // Shape detail does not add obstacles, change height, or change ray rules.
@@ -66,12 +70,20 @@ export function createDeskLamp(o){
  return g;
 }
 export function createPencilVisual(o){
- return renderLegacySolid(rootFor(o,'pencil'),o,{body:material(0xe7b348,.39,.12),wood:material(0xc4a27b,.79),metal:material(0xb8bfc3,.29,.76),rubber:material(0xb76c76,.87)});
+ const root=renderLegacySolid(rootFor(o,'pencil'),o,{body:material(0xe7b348,.39,.12),wood:new THREE.MeshStandardMaterial(),metal:new THREE.MeshStandardMaterial(),rubber:material(0xb76c76,.87)});
+ return applyDeskPencilFinish(root,o);
 }
 export function createChipVisual(o){
  const g=rootFor(o,'chip'),w=o.x2-o.x1,d=o.z2-o.z1,h=o.height,foot=Math.max(1.55,h*.32);
- const mold=applyMapFinish(new THREE.MeshStandardMaterial({color:0x3e4448,roughness:.81,metalness:.09}),'chip-mold',{bump:.035});
+ const finish=chipPackageFinish(o.name);
+ const mold=applyMapFinish(new THREE.MeshStandardMaterial({color:finish?0xffffff:0x3e4448,roughness:.81,metalness:.09}),finish?.kind??'chip-mold',{bump:.035});
  renderLegacySolid(g,o,{base:material(0x273841,.7),body:material(0x25292c,.72,.09),metal:mold});
+ if(finish){
+  const cap=g.getObjectByName('physical-metal'),{normal,uv}=cap.geometry.attributes;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,...chipPackageUV(uv.getX(i),uv.getY(i),normal.getY(i)>.5));
+  uv.needsUpdate=true;
+  cap.userData.packageLabel=finish.id;
+ }
  // Electrical contact markings follow the actual solid base faces. They
  // are shallow surface inlays, never freestanding collidable-looking pins.
  const pin=material(0xc0a678,.32,.8),tmp=new THREE.Object3D();
@@ -91,7 +103,11 @@ export function createChipVisual(o){
  return g;
 }
 export function createCapacitorVisual(o){
- return renderLegacySolid(rootFor(o,'capacitor'),o,{body:material(0x263944,.58,.16),metal:material(0xaab4b9,.34,.76),trim:material(0x30343a,.72)});
+ // The two trim boxes are buried within the sealed cap. Their coplanar tops
+ // were trying to draw the cross over the metal and fight for the same depth.
+ // Keep the source solid volumes intact; draw the stamp in the lid itself.
+ const visibleParts=legacySolidParts(o).filter(part=>part.type!=='box');
+ return renderLegacySolid(rootFor(o,'capacitor'),o,{body:material(0x263944,.58,.16),metal:createCapacitorLidMaterial(),trim:material(0x30343a,.72)},visibleParts);
 }
 
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-// Only radial tessellation changes in the software-GPU fallback. Every
+// Only radial tessellation changes in the software-GPU fallback. Original
+// solid profiles and explicitly opted-in decorative lathes share it. Every
 // profile point, radius and collision solid stays identical. The high
 // mesh is retained so the user can restore the original detail instantly.
 const detail=new WeakMap();
@@ -10,7 +11,8 @@ export function setArenaProfileDetail(root,reduced){
   if(!mesh.isMesh||mesh.isInstancedMesh)return;
   let pair=detail.get(mesh);
   if(!pair){
-   if(!reduced||mesh.geometry?.type!=='LatheGeometry'||mesh.geometry.parameters.segments<64||mesh.userData.solidPart?.type!=='profile')return;
+   const profile=mesh.userData.solidPart?.type==='profile'||mesh.userData.arenaDecorativeProfile===true;
+   if(!reduced||!profile||mesh.geometry?.type!=='LatheGeometry'||mesh.geometry.parameters.segments<64)return;
    const high=mesh.geometry,{points,phiStart,phiLength}=high.parameters;
    const low=new THREE.LatheGeometry(points,48,phiStart,phiLength);
    low.computeBoundingBox();low.computeBoundingSphere();pair={high,low};detail.set(mesh,pair);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {completedLocalRoom,getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,setLocalRoomSettings,swapLocalRoomTeams} from '../src/local-room.js';
+import {committedLocalRoom,completedLocalRoom,getLocalRoomSettings,localRoomFormation,localRoomRoster,localRoomSummary,setLocalRoomSettings,swapLocalRoomTeams} from '../src/local-room.js';
 
 test('committed offline room options are immutable and scoped to that room panel',()=>{
  const panel={},nextPanel={};
@@ -172,4 +172,19 @@ test('all 8 team IDs survive a swap and incomplete rooms explain the exact missi
  assert.match(localRoomFormation([0,1,2,3,4,5,6,99],eight).error,/第 8 席.*無效/);
  assert.match(localRoomFormation([0,0,0,0],{mode:'FLAG_HOLD',capacity:4}).error,/尚未分配：藍隊/);
  assert.deepEqual(localRoomFormation(null,{mode:'FFA'}),{rows:[],assignments:null,error:''});
+});
+
+test('ending an active practice can return its committed room without treating it as a completed match',()=>{
+ const original={hidden:false},other={hidden:false},state={panel:original,online:null,spectating:false,ended:false};
+ setLocalRoomSettings(original,{mode:'TDM',mapId:'desk'});
+ setLocalRoomSettings(other,{mode:'TDM',mapId:'chess'});
+ assert.equal(committedLocalRoom(state),original);
+ assert.equal(completedLocalRoom(state),null);
+ assert.equal(committedLocalRoom({...state,panel:undefined}),null);
+ assert.equal(committedLocalRoom({...state,online:{}}),null);
+ assert.equal(committedLocalRoom({...state,spectating:true}),null);
+ original.hidden=true;
+ assert.equal(committedLocalRoom(state),null);
+ original.hidden=false;setLocalRoomSettings(original,null);
+ assert.equal(committedLocalRoom(state),null,'does not substitute a newly created room');
 });
